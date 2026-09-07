@@ -1,0 +1,96 @@
+he-preprocessing
+Copyright (c) 2022-2026 Nikos Tsiknakis
+
+This product includes software developed by third parties, as detailed below.
+Original work in this repository is licensed under the MIT License (see LICENSE).
+Derived portions remain under their upstream licences, which are reproduced or
+referenced here as those licences require.
+
+================================================================================
+1. CODAIT / deep-histopath  --  Apache License, Version 2.0
+================================================================================
+
+    Copyright 2017 IBM Corporation / Center for Open-Source Data & AI
+    Technologies (CODAIT)
+
+    Source: https://github.com/CODAIT/deep-histopath
+    Files:  deephistopath/wsi/filter.py, deephistopath/preprocessing.py
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+Derived modules in this repository (each retains an Apache-2.0 header):
+    src/he_preprocessing/color/convert.py
+    src/he_preprocessing/color/enhance.py
+    src/he_preprocessing/masks/*.py
+    src/he_preprocessing/tissue/*.py
+    src/he_preprocessing/slide/*.py
+    src/he_preprocessing/viz/histograms.py
+
+MODIFICATIONS (as required by Apache-2.0 section 4(b)):
+    The upstream functions were reorganised into typed, single-responsibility
+    modules; `debug`/`output_type` string flags were replaced with explicit
+    return types and structured logging; `print` diagnostics were replaced with
+    the `logging` module; NumPy 2.x and scikit-image >=0.23 API changes were
+    applied; input validation, error handling and unit tests were added; and a
+    number of latent defects were fixed. See MIGRATION.md and the git history
+    for the per-function detail.
+
+================================================================================
+2. StainTools  --  MIT License
+================================================================================
+
+    Copyright (c) 2018 Peter Byfield
+
+    Source: https://github.com/Peter554/StainTools
+
+    Derived modules: src/he_preprocessing/normalization/{od,macenko,vahadane,
+    reinhard}.py -- the Macenko, Vahadane and Reinhard stain-normalisation
+    estimators and the optical-density helpers.
+
+    MODIFICATIONS: the `spams` dependency was replaced with a scikit-learn
+    backend (`DictionaryLearning` / `Lasso`); the three incompatible
+    `Normalizer` classes were unified behind a single `StainNormalizer`
+    protocol; silent `except Exception -> return input` handlers were replaced
+    with explicit exceptions and an opt-in fallback; and type annotations,
+    validation and tests were added.
+
+    The MIT License text is reproduced in LICENSE.
+
+================================================================================
+3. tissueloc  --  BSD 2-Clause "Simplified" License
+================================================================================
+
+    Copyright (c) 2018 Pingjun Chen
+
+    Source: https://github.com/PingjunChen/tissueloc
+    Used as a runtime dependency (optional extra `slide`), not vendored.
+
+    If you use the whole-slide tissue-localisation helpers, please cite:
+
+        Chen, P. and Yang, L. (2019). tissueloc: Whole slide digital pathology
+        image tissue localization. Journal of Open Source Software, 4(33), 1148.
+        https://doi.org/10.21105/joss.01148
+
+================================================================================
+4. OpenSlide  --  LGPL v2.1
+================================================================================
+
+    Source: https://openslide.org
+    Used as a runtime dependency (optional extra `slide`), not vendored or
+    statically linked.
+
+    If you use the whole-slide reading helpers, please cite:
+
+        Goode, A., Gilbert, B., Harkes, J., Jukic, D. and Satyanarayanan, M.
+        (2013). OpenSlide: A vendor-neutral software foundation for digital
+        pathology. Journal of Pathology Informatics, 4(1), 27.
