@@ -56,6 +56,10 @@ extend-exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY"]
 
+[tool.ruff.lint.per-file-ignores]
+# written by tools/refs.py; reference keys alone reach ~100 characters
+"tests/reference_updates.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.11"
 files = ["src/he_preprocessing"]

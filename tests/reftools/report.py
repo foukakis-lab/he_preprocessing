@@ -1,4 +1,4 @@
-"""Reader for the ``report.json`` written by the capture harness.
+"""Reader and writer for the ``report.json`` written by the capture harness.
 
 Format (defined by ``docs/rewrite/reference/capture.py``, re-implemented here,
 never imported)::
@@ -12,11 +12,16 @@ never imported)::
 (recipes); ``<input>`` is ``noinput`` for cases called without an image.
 Statuses: ``ok`` (an ``.npz`` exists), ``error``, ``nondeterministic``,
 ``unserialisable``, ``no-slide``, ``excluded``.
+
+An entry replaced by ``tools/refs.py`` (S05) carries ``updated_by: "SNN"``.
+``read_raw`` / ``write_raw`` keep every field and write the capture layout
+(``indent=1``, sorted keys, trailing newline).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,10 +48,12 @@ class Entry:
     status: str
     error: str | None = None
     reason: str | None = None
+    updated_by: str | None = None
 
     def describe(self) -> str:
         detail = self.error or self.reason
-        return f"{self.status}: {detail}" if detail else self.status
+        text = f"{self.status}: {detail}" if detail else self.status
+        return f"{text} (updated by {self.updated_by})" if self.updated_by else text
 
 
 def split_key(key: str) -> tuple[str, str, str]:
@@ -73,7 +80,9 @@ class Report:
         path = Path(path)
         raw = json.loads(path.read_text())
         results = {
-            key: Entry(e["status"], e.get("error"), e.get("reason"))
+            key: Entry(
+                e["status"], e.get("error"), e.get("reason"), e.get("updated_by")
+            )
             for key, e in raw["results"].items()
         }
         for key in results:
@@ -104,3 +113,18 @@ class Report:
             if d == directory and v == variant:
                 out.add(name)
         return out
+
+
+def read_raw(path: str | Path) -> dict[str, Any]:
+    """The whole ``report.json`` as written (every field of every entry)."""
+    raw: dict[str, Any] = json.loads(Path(path).read_text())
+    return raw
+
+
+def write_raw(path: str | Path, raw: dict[str, Any]) -> None:
+    """Write ``raw`` like capture does, via a temporary file and a rename."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(raw, indent=1, sort_keys=True) + "\n")
+    os.replace(tmp, path)
