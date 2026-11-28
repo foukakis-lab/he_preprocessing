@@ -35,3 +35,36 @@ packages = ["src/he_preprocessing"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slide: needs the public sample slide (HE_PUBLIC_SLIDE)",
+    "reference_real: compares against real-slide references (owner only; HE_REAL_REFERENCE_DIR)",
+]
+
+# Old modules and the files shared with new code stay excluded from ruff and
+# mypy until a later step edits them.
+[tool.ruff]
+target-version = "py311"
+extend-exclude = [
+    "src/he_preprocessing/utils",
+    "src/he_preprocessing/filter",
+    "src/he_preprocessing/normalization/stain*",
+    "src/he_preprocessing/quality_control",
+    "src/he_preprocessing/constants.py",
+    "src/he_preprocessing/normalization/__init__.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/he_preprocessing"]
+exclude = [
+    '^src/he_preprocessing/utils/',
+    '^src/he_preprocessing/filter/',
+    '^src/he_preprocessing/normalization/stain',
+    '^src/he_preprocessing/quality_control/',
+    '^src/he_preprocessing/constants\.py$',
+    '^src/he_preprocessing/normalization/__init__\.py$',
+]
+disallow_untyped_defs = true
