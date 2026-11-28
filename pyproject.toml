@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "he_preprocessing"
+version = "1.0.0.dev0"
+description = "A collection of preprocessing tools for H&E slide analysis, developed and used for my PhD project."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Nikos Tsiknakis", email = "tsiknakisn@gmail.com" }]
+dependencies = [
+    "numpy>=2.0",
+    "scipy",
+    "scikit-image",
+    "opencv-python-headless",
+    "Pillow",
+    "pandas",
+    "shapely",
+    "openslide-python",
+    "openslide-bin",
+    "dill",
+    "dotmap",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+
+[project.urls]
+Homepage = "https://github.com/tsikup/he_preprocessing"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/he_preprocessing"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
