@@ -34,7 +34,34 @@ def test_rgb2hsd_does_not_write_input():
     assert np.array_equal(out, color.rgb2hsd(batch.copy()))
 
 
-def test_rgb2hsd_uint8_hwc_raises_until_s12():
-    img = _readonly(np.full((4, 4, 3), 128, np.uint8))
-    with pytest.raises(np.exceptions.AxisError):
-        color.rgb2hsd(img)
+def test_rgb2hsd_does_not_write_hwc_input():
+    tile = np.random.default_rng(2).random((6, 6, 3)) + 0.1
+    ro = _readonly(tile)
+    out = color.rgb2hsd(ro)
+    assert np.array_equal(ro, tile)
+    assert out.shape == (6, 6, 3)
+
+
+def _tile(dtype):
+    rng = np.random.default_rng(3)
+    if dtype == np.uint8:
+        return rng.integers(1, 256, (5, 7, 3), dtype=np.uint8)
+    return rng.random((5, 7, 3)) + 0.1
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.uint8])
+def test_rgb2hsd_tile_equals_batch_of_one(dtype):
+    tile = _tile(dtype)
+    out_tile = color.rgb2hsd(tile)
+    out_batch = color.rgb2hsd(tile[None])
+    assert out_tile.shape == (5, 7, 3)
+    assert out_batch.shape == (1, 5, 7, 3)
+    assert np.array_equal(out_tile, out_batch[0])
+
+
+def test_rgb2hsd_batch_equals_tiles_one_by_one():
+    batch = np.stack([_tile(np.float64), _tile(np.float64)[::-1].copy() * 0.9])
+    out = color.rgb2hsd(batch)
+    assert out.shape == (2, 5, 7, 3)
+    for k in range(2):
+        assert np.array_equal(out[k], color.rgb2hsd(batch[k]))

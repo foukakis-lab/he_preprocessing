@@ -27,30 +27,36 @@ def hed2rgb(np_img: np.ndarray) -> np.ndarray:
     return sk_color.hed2rgb(np_img)
 
 
-# TODO: Fix bug (works on NHWC float batches only; fixed in S12)
 def rgb2hsd(X: np.ndarray) -> np.ndarray:
     """
     Filter RGB channels to HSD (Hue, Saturation, Density).
     Ref:
         der Laak et al. Hue-Saturation-Density (HSD) Model for Stain Recognition
         in Digital Images From Transmitted Light Microscopy
+
+    Args:
+        X: RGB array of shape (..., 3), e.g. a tile (H, W, 3) or a batch
+            (N, H, W, 3).
+
+    Returns:
+        Array with the same leading shape and channels (D, cx, cy).
     """
     X = X.copy()
     eps = np.finfo(float).eps
     X[np.where(X == 0.0)] = eps
 
     OD = -np.log(X / 1.0)
-    D = np.mean(OD, 3)
+    D = np.mean(OD, -1)
     D[np.where(D == 0.0)] = eps
 
-    cx = OD[:, :, :, 0] / (D) - 1.0
-    cy = (OD[:, :, :, 1] - OD[:, :, :, 2]) / (np.sqrt(3.0) * D)
+    cx = OD[..., 0] / (D) - 1.0
+    cy = (OD[..., 1] - OD[..., 2]) / (np.sqrt(3.0) * D)
 
-    D = np.expand_dims(D, 3)
-    cx = np.expand_dims(cx, 3)
-    cy = np.expand_dims(cy, 3)
+    D = np.expand_dims(D, -1)
+    cx = np.expand_dims(cx, -1)
+    cy = np.expand_dims(cy, -1)
 
-    X_HSD = np.concatenate((D, cx, cy), 3)
+    X_HSD = np.concatenate((D, cx, cy), -1)
     return X_HSD
 
 

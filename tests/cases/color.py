@@ -37,11 +37,6 @@ SYNTHETIC = [
         "uint8_hwc",
         inputs.HEAVY,
         lambda i, n: color.rgb2hsd(i[n]),
-        no_reference={
-            n: "AxisError: expects NHWC floats, axis 3 is out of bounds "
-            "(unit-tested; fixed in S12)"
-            for n in inputs.HEAVY
-        },
     ),
     RefCase("rgb2hsd_batch", "float_nhwc", inputs.HEAVY, _rgb2hsd_batch),
     RefCase("hsd2rgb", "default", inputs.HEAVY, _hsd2rgb),

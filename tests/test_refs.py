@@ -348,7 +348,7 @@ def ref(tmp_path: Path) -> Path:
 @pytest.fixture
 def registry(tmp_path: Path) -> Path:
     path = tmp_path / "reference_updates.py"
-    path.write_text(REGISTRY.read_text())
+    path.write_text(refs.render_registry(REGISTRY, []))
     return path
 
 
