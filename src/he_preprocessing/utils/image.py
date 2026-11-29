@@ -33,6 +33,19 @@ from openslide import OpenSlideError
 from openslide.deepzoom import DeepZoomGenerator
 from scipy.ndimage import binary_fill_holes
 
+from he_preprocessing.color import (  # noqa: F401
+    contrast_stretch,
+    hed2rgb,
+    hsd2rgb,
+    hsv2rgb,
+    invert,
+    od2rgb,
+    rgb2gray,
+    rgb2hed,
+    rgb2hsd,
+    rgb2hsv,
+    rgb2od,
+)
 from he_preprocessing.constants import SCALE_FACTOR
 from he_preprocessing.imageops import (  # noqa: F401
     create_mosaic,
@@ -215,107 +228,6 @@ def rgb_to_hues(rgb):
     return h
 
 
-def rgb2hed(np_img):
-    """
-    Filter RGB channels to HED (Hematoxylin - Eosin - Diaminobenzidine) channels.
-    Args:
-      np_img: RGB image as a NumPy array.
-    Returns:
-      NumPy array (float or uint8) with HED channels.
-    """
-    return sk_color.rgb2hed(np_img)
-
-
-def hed2rgb(np_img):
-    """
-    Filter HED channels to RGB.
-    Args:
-      np_img: HED image as a NumPy array.
-    Returns:
-      NumPy array (float or uint8) with RGB channels.
-    """
-    return sk_color.hed2rgb(np_img)
-
-
-# TODO: Fix bug
-def rgb2hsd(X):
-    """
-    Filter RGB channels to HSD (Hue, Saturation, Density).
-    Ref:
-        der Laak et al. Hue-Saturation-Density (HSD) Model for StainRecognition in Digital Images FromTransmitted Light Microscopy
-    """
-    eps = np.finfo(float).eps
-    X[np.where(X == 0.0)] = eps
-
-    OD = -np.log(X / 1.0)
-    D = np.mean(OD, 3)
-    D[np.where(D == 0.0)] = eps
-
-    cx = OD[:, :, :, 0] / (D) - 1.0
-    cy = (OD[:, :, :, 1] - OD[:, :, :, 2]) / (np.sqrt(3.0) * D)
-
-    D = np.expand_dims(D, 3)
-    cx = np.expand_dims(cx, 3)
-    cy = np.expand_dims(cy, 3)
-
-    X_HSD = np.concatenate((D, cx, cy), 3)
-    return X_HSD
-
-
-def hsd2rgb(X_HSD):
-    X_HSD_0 = X_HSD[..., 0]
-    X_HSD_1 = X_HSD[..., 1]
-    X_HSD_2 = X_HSD[..., 2]
-    D_R = np.expand_dims(np.multiply(X_HSD_1 + 1, X_HSD_0), 2)
-    D_G = np.expand_dims(
-        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 + np.sqrt(3.0) * X_HSD_2), 2
-    )
-    D_B = np.expand_dims(
-        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 - np.sqrt(3.0) * X_HSD_2), 2
-    )
-
-    X_OD = np.concatenate((D_R, D_G, D_B), axis=2)
-    X_RGB = 1.0 * np.exp(-X_OD)
-    return X_RGB
-
-
-def rgb2hsv(np_img):
-    """
-    Filter RGB channels to HSV (Hue, Saturation, Value).
-    Args:
-      np_img: RGB image as a NumPy array.
-    Returns:
-      Image as NumPy array in HSV representation.
-    """
-    return sk_color.rgb2hsv(np_img)
-
-
-def hsv2rgb(np_img):
-    """
-    Filter HSV channels to RGB.
-    Args:
-      np_img: HSV image as a NumPy array.
-    Returns:
-      Image as NumPy array in RGB representation.
-    """
-    return sk_color.hsv2rgb(np_img)
-
-
-def invert(np_img):
-    """
-    Invert image array (black->white, white->black)
-    Args:
-      np_img: RGB Image as a NumPy array.
-    Returns:
-      Inverted image.
-    """
-    if np_img.dtype == int or np_img.dtype == np.uint8:
-        inverted = 255 - np_img
-    else:
-        inverted = 255 - (np_img * 255).astype("uint8")
-    return inverted
-
-
 def uint8_to_bool(np_img):
     """
     Convert NumPy array of uint8 (255,0) values to bool (True,False) values
@@ -326,35 +238,6 @@ def uint8_to_bool(np_img):
     """
     result = (np_img / 255).astype(bool)
     return result
-
-
-def contrast_stretch(np_img, low=40, high=60):
-    """
-    Filter image (gray or RGB) using contrast stretching to increase contrast in image based on the intensities in a specified range.
-    Args:
-      np_img: Image as a NumPy array (gray or RGB).
-      low: Range low value (0 to 255).
-      high: Range high value (0 to 255).
-    Returns:
-      Image as NumPy array with contrast enhanced.
-    """
-    low_p, high_p = np.percentile(np_img, (low * 100 / 255, high * 100 / 255))
-    contrast_stretch = sk_exposure.rescale_intensity(np_img, in_range=(low_p, high_p))
-    return contrast_stretch
-
-
-def rgb2gray(np_img):
-    """
-    Convert an RGB NumPy array to a grayscale NumPy array.
-    Shape (h, w, c) to (h, w).
-    Args:
-      np_img: RGB Image as a NumPy array.
-    Returns:
-      Grayscale image as NumPy array with shape (h, w).
-    """
-    gray = sk_color.rgb2gray(np_img)
-    gray = (gray * 255).astype("uint8")
-    return gray
 
 
 def rgb2gray_1(tile):
@@ -425,31 +308,6 @@ def rgb2gray_2(tile):
 #     # od = -np.log10(tile/255 + 1e-8)
 #     od = -np.log((tile + 1) / 240)
 #     return od
-
-
-def rgb2od(np_img):
-    """
-    Convert a rgb image from rgb to optical density
-    Args:
-      np_img: A 3D NumPy array of shape (tile_size, tile_size, channels).
-    Returns:
-      A 3D NumPy array of shape (tile_size, tile_size, channels) representing optical density values.
-    """
-    mask = np_img == 0
-    np_img[mask] = 1
-    return np.maximum(-1 * np.log(np_img / 255), 1e-6)
-
-
-def od2rgb(OD):
-    """
-    Convert from optical density (OD_RGB) to RGB.
-    RGB = 255 * exp(-1*OD_RGB)
-    :param OD: Optical denisty RGB image.
-    :return: Image RGB uint8.
-    """
-    assert OD.min() >= 0, "Negative optical density."
-    OD = np.maximum(OD, 1e-6)
-    return (255 * np.exp(-1 * OD)).astype(np.uint8)
 
 
 def bw_histogram(np_img, max_value="auto"):
