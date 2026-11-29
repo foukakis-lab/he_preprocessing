@@ -34,6 +34,18 @@ from openslide.deepzoom import DeepZoomGenerator
 from scipy.ndimage import binary_fill_holes
 
 from he_preprocessing.constants import SCALE_FACTOR
+from he_preprocessing.imageops import (  # noqa: F401
+    create_mosaic,
+    is_image,
+    is_uint8_image,
+    pad_image,
+    replace_pixels,
+    resize_img,
+    resize_max_size,
+    resize_np,
+    resize_pil,
+    tile_image,
+)
 from he_preprocessing.io import (  # noqa: F401
     np_to_pil,
     open_image,
@@ -139,63 +151,6 @@ def open_slide_np(slide_f, folder=None, downsample=32):
     if slide_img.shape[2] == 4:
         slide_img = slide_img[:, :, :-1]
     return slide_img, d_factor
-
-
-def resize_img(img, shape):
-    """
-    Resize an image according to its type
-    Args:
-        img: PIL Image object
-        shape: target shape
-    Returns:
-        resized image
-    """
-    if type(img) is PIL.Image:
-        return resize_pil(img, shape)
-    else:
-        return resize_np(img, shape)
-
-
-def resize_pil(img, shape):
-    """
-    Resize a PIL image to shape.
-    Args:
-        img: PIL Image object
-        shape: target shape
-    Returns:
-        resized PIL image object
-    """
-    return img.resize(shape, PIL.Image.BILINEAR)
-
-
-def resize_np(img_np, shape):
-    """
-    Resize a NumPy array to shape
-    Args:
-        img_np: NumPy array
-        shape: target shape
-    Returns:
-        resized image array
-    """
-    pil_img = Image.fromarray(img_np)
-    img = pil_img.resize(shape, PIL.Image.BILINEAR)
-    return np.array(img)
-
-
-def replace_pixels(np_img, old_color: List[int], new_color: List[int]):
-    """
-    Replace old_color pixels with new color
-    Args:
-        np_img: Image as NumPy array.
-        old_color: old color list with 2 or 3 elements
-        new_color: new color list with 2 or 3 elements
-    Returns:
-        np_img: Image as NumPy array
-    """
-    assert len(old_color) == len(new_color) and len(old_color) in [2, 3]
-    indices = np.where(np.all(np_img == old_color, axis=-1))
-    np_img[indices] = new_color
-    return np_img
 
 
 # Apply a binary mask to an rgb image
@@ -344,52 +299,6 @@ def hsv2rgb(np_img):
       Image as NumPy array in RGB representation.
     """
     return sk_color.hsv2rgb(np_img)
-
-
-def pad_image(np_img, size, value=230):
-    """
-    Pad image to (size,size,-1)
-    Args:
-      np_img: Image as NumPy array.
-      size: Size to pad image to.
-      value: constant value to pad with.
-      debug: Show debug info if True.
-    """
-    width = np_img.shape[0]
-    height = np_img.shape[1]
-    padding_x = size - width
-    assert padding_x >= 0
-    padding_y = size - height
-    assert padding_y >= 0
-
-    if padding_y == 0 and padding_x == 0:
-        return np_img
-
-    padding_x1 = np.floor(padding_x / 2).astype(int)
-    padding_x2 = np.ceil(padding_x / 2).astype(int)
-
-    padding_y1 = np.floor(padding_y / 2).astype(int)
-    padding_y2 = np.ceil(padding_y / 2).astype(int)
-
-    if len(np_img.shape) == 3 and np_img.shape[-1] == 3:
-        padded_img = np.pad(
-            np_img,
-            ((padding_x1, padding_x2), (padding_y1, padding_y2), (0, 0)),
-            "constant",
-            constant_values=value,
-        )
-    else:
-        if len(np_img.shape) == 3 and np_img.shape[-1] == 1:
-            np_img = np.squeeze(np_img, axis=-1)
-        padded_img = np.pad(
-            np_img,
-            ((padding_x1, padding_x2), (padding_y1, padding_y2)),
-            "constant",
-            constant_values=value,
-        )
-        padded_img = np.expand_dims(padded_img, axis=-1)
-
-    return padded_img
 
 
 def invert(np_img):
@@ -755,88 +664,6 @@ def get_x_zoom_level(slide, generator, zoom):
     # return 0
 
 
-def is_image(I):
-    """
-    Is I an image.
-    """
-    if not isinstance(I, np.ndarray):
-        return False
-    if not I.ndim == 3:
-        return False
-    return True
-
-
-def is_uint8_image(I):
-    """
-    Is I a uint8 image.
-    """
-    if not is_image(I):
-        return False
-    if I.dtype != np.uint8:
-        return False
-    return True
-
-
-def tile_image(image, mask=None, tile_size=512, offset=512):
-    """
-    Create tiles from np_array
-    Args:
-        image: the image array with shape (height, width, channels)
-        mask: the mask array with shape (height, width, channels)
-    Returns:
-        cropped_images
-    """
-    img_shape = image.shape
-    tile_size = (tile_size, tile_size)
-    offset = (offset, offset)
-    cropped_images = []
-    cropped_masks = []
-
-    for i in range(int(math.ceil(img_shape[0] / (offset[1] * 1.0)))):
-        for j in range(int(math.ceil(img_shape[1] / (offset[0] * 1.0)))):
-            cropped_images.append(
-                image[
-                    offset[1] * i : min(offset[1] * i + tile_size[1], img_shape[0]),
-                    offset[0] * j : min(offset[0] * j + tile_size[0], img_shape[1]),
-                ]
-            )
-
-            if mask is not None:
-                cropped_masks.append(
-                    mask[
-                        offset[1] * i : min(offset[1] * i + tile_size[1], img_shape[0]),
-                        offset[0] * j : min(offset[0] * j + tile_size[0], img_shape[1]),
-                    ]
-                )
-
-    if mask is not None:
-        return cropped_images, cropped_masks
-    else:
-        return cropped_images
-
-
-def create_mosaic(array, ncols=10):
-    """
-    Create mosaic image from array of images
-    Args:
-        array: the image array with shape (num_of_images, height, width, channels)
-        ncols: number of columns for the mosaic
-    Returns:
-        mosaic image
-    """
-    nindex, height, width, channels = array.shape
-    nrows = nindex // ncols
-    assert nindex == nrows * ncols
-    # want result.shape = (height*nrows, width*ncols, channels)
-    result = (
-        array.reshape(nrows, ncols, height, width, channels)
-        .swapaxes(1, 2)
-        .reshape(height * nrows, width * ncols, channels)
-    )
-
-    return result
-
-
 def slide_to_scaled_pil_image(slide_f, scale_factor=SCALE_FACTOR, folder=None):
     """
     Convert a WSI training slide to a scaled-down PIL image.
@@ -1132,14 +959,6 @@ def get_tissue_mask(np_img, method="od"):
         return rgb2gray_2(np_img)
     else:
         raise ValueError("method should be either 'morph' or 'od'.")
-
-
-def resize_max_size(img, max_size):
-    scale = max_size / max(img.shape[:2])
-    width = int(img.shape[1] * scale)
-    height = int(img.shape[0] * scale)
-    dim = (width, height)
-    return resize_np(img, dim)
 
 
 def overlay_mask(

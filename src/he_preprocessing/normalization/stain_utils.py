@@ -12,6 +12,7 @@ import cv2 as cv
 import spams
 import matplotlib.pyplot as plt
 from he_preprocessing.utils.image import is_uint8_image
+from he_preprocessing.imageops import build_stack  # noqa: F401
 from he_preprocessing.io import read_image  # noqa: F401
 
 
@@ -48,24 +49,6 @@ def show(image, now=True, fig_size=(10, 10)):
     plt.axis("off")
     if now is True:
         plt.show()
-
-
-def build_stack(tup):
-    """
-    Build a stack of images from a tuple of images
-    :param tup:
-    :return:
-    """
-    N = len(tup)
-    if len(tup[0].shape) == 3:
-        h, w, c = tup[0].shape
-        stack = np.zeros((N, h, w, c))
-    if len(tup[0].shape) == 2:
-        h, w = tup[0].shape
-        stack = np.zeros((N, h, w))
-    for i in range(N):
-        stack[i] = tup[i]
-    return stack
 
 
 def patch_grid(ims, width=5, sub_sample=None, rand=False, save_name=None):
