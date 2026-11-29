@@ -7,20 +7,21 @@ import numpy as np
 from PIL import Image
 
 
-def resize_img(img: Any, shape: tuple[int, int]) -> Any:
+def resize_img(
+    img: Image.Image | np.ndarray, shape: tuple[int, int]
+) -> Image.Image | np.ndarray:
     """
-    Resize an image according to its type
+    Resize an image according to its type.
+    A PIL image returns a PIL image; an ndarray returns an ndarray.
     Args:
-        img: PIL Image object
-        shape: target shape
+        img: PIL Image object or NumPy array
+        shape: target shape (width, height)
     Returns:
-        resized image
+        resized image of the same kind as the input
     """
-    # Compares with the module, so always False; fixed in S10.
-    if type(img) is Image:  # type: ignore[comparison-overlap]
+    if isinstance(img, Image.Image):
         return resize_pil(img, shape)
-    else:
-        return resize_np(img, shape)
+    return resize_np(img, shape)
 
 
 def resize_pil(img: Image.Image, shape: tuple[int, int]) -> Image.Image:
