@@ -18,7 +18,7 @@ OLD_PREFIXES = (
     f"{PACKAGE}.quality_control",
 )
 # Shared by old and new code; not new modules.
-SHARED = (f"{PACKAGE}.constants", f"{PACKAGE}.normalization")
+SHARED = (f"{PACKAGE}.normalization",)
 
 
 def is_old_path(name: str) -> bool:

@@ -49,7 +49,6 @@ extend-exclude = [
     "src/he_preprocessing/filter",
     "src/he_preprocessing/normalization/stain*",
     "src/he_preprocessing/quality_control",
-    "src/he_preprocessing/constants.py",
     "src/he_preprocessing/normalization/__init__.py",
 ]
 
@@ -68,7 +67,6 @@ exclude = [
     '^src/he_preprocessing/filter/',
     '^src/he_preprocessing/normalization/stain',
     '^src/he_preprocessing/quality_control/',
-    '^src/he_preprocessing/constants\.py$',
     '^src/he_preprocessing/normalization/__init__\.py$',
 ]
 disallow_untyped_defs = true

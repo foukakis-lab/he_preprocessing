@@ -34,7 +34,14 @@ from openslide.deepzoom import DeepZoomGenerator
 from scipy.ndimage import binary_fill_holes
 
 from he_preprocessing.constants import SCALE_FACTOR
-from he_preprocessing.utils.timer import Timer
+from he_preprocessing.io import (  # noqa: F401
+    np_to_pil,
+    open_image,
+    open_image_np,
+    pil_to_np,
+    save_img,
+    save_thumbnail,
+)
 
 # References for used modules and libraries
 """
@@ -132,42 +139,6 @@ def open_slide_np(slide_f, folder=None, downsample=32):
     if slide_img.shape[2] == 4:
         slide_img = slide_img[:, :, :-1]
     return slide_img, d_factor
-
-
-# Open Whole-Slide Image
-def open_image(image_f, folder=None):
-    """
-    Open an image, given an image filepath.
-    Args:
-      image_f: Image filename.
-      folder: Directory in which the images are stored, as a string.
-    Returns:
-      An Image object representing an image.
-    """
-    if folder is None:
-        filename = image_f
-    else:
-        filename = os.path.join(folder, image_f)
-    try:
-        img = Image.open(filename)
-    except FileNotFoundError:
-        img = None
-    except Exception as e:
-        img = None
-    return img
-
-
-# Open Image as NumPy Array
-def open_image_np(image_f, folder=None):
-    """
-    Open an image, given an image filepath as numpy array.
-    Args:
-      image_f: Image filename.
-      folder: Directory in which the images are stored, as a string.
-    Returns:
-      A NumPy object representing an image.
-    """
-    return pil_to_np(open_image(image_f, folder))
 
 
 def resize_img(img, shape):
@@ -866,52 +837,6 @@ def create_mosaic(array, ncols=10):
     return result
 
 
-def save_img(img, filepath, folder=None):
-    """
-    Save image
-    Args:
-        img: the image value with the size (img_size_x, img_size_y, channels)
-        filepath: the file path at which to save JPEGs
-    """
-    try:
-        if folder is not None:
-            if os.path.dirname(filepath) == "":
-                filepath = os.path.join(folder, filepath)
-            else:
-                filepath = os.path.join(folder, os.path.basename(filepath))
-        directory = os.path.dirname(filepath)
-        os.makedirs(directory, exist_ok=True)
-        if type(img) == np.ndarray:
-            img = np_to_pil(img)
-        img.save(filepath)
-    except Exception as e:
-        print("Error saving image.\n{}".format(e))
-
-
-def save_thumbnail(pil_img, size, path, display_path=False):
-    """
-    Save a thumbnail of a PIL image, specifying the maximum width or height of the thumbnail.
-    Args:
-      pil_img: The PIL image to save as a thumbnail.
-      size:  The maximum width or height of the thumbnail.
-      path: The path to the thumbnail.
-      display_path: If True, display thumbnail path in console.
-    """
-    try:
-        if type(pil_img) == np.ndarray:
-            pil_img = np_to_pil(pil_img)
-        max_size = tuple(round(size * d / max(pil_img.size)) for d in pil_img.size)
-        img = pil_img.resize(max_size, PIL.Image.BILINEAR)
-        if display_path:
-            print("Saving thumbnail to: " + path)
-        directory = os.path.dirname(path)
-        if directory != "" and not os.path.exists(directory):
-            os.makedirs(directory)
-        img.save(path)
-    except Exception as e:
-        print("Error saving thumbnail.\n{}".format(e))
-
-
 def slide_to_scaled_pil_image(slide_f, scale_factor=SCALE_FACTOR, folder=None):
     """
     Convert a WSI training slide to a scaled-down PIL image.
@@ -981,41 +906,6 @@ def show_slide(slide_f, scale_factor=SCALE_FACTOR):
     """
     pil_img = slide_to_scaled_pil_image(slide_f, scale_factor=scale_factor)[0]
     pil_img.show()
-
-
-def pil_to_np(pil_img):
-    """
-    Convert a PIL Image to a NumPy array.
-
-    Note that RGB PIL (w, h) -> NumPy (h, w, 1) or (h, w, 3).
-
-    Args:
-        pil_img: The PIL Image.
-
-    Returns:
-        The PIL image converted to a NumPy array.
-    """
-    t = Timer()
-    rgb = np.asarray(pil_img)
-    np_info(rgb, "PIL to NumPy Array", t.elapsed())
-    return rgb
-
-
-def np_to_pil(np_img):
-    """
-    Convert a NumPy array to a PIL Image.
-
-    Args:
-        np_img: The image represented as a NumPy array.
-
-    Returns:
-    The NumPy array converted to a PIL Image.
-    """
-    if np_img.dtype == "bool":
-        np_img = np_img.astype("uint8") * 255
-    elif np_img.dtype == "float64":
-        np_img = (np_img * 255).astype("uint8")
-    return Image.fromarray(np_img)
 
 
 def np_info(np_arr, name=None, elapsed=None, additional_np_stats=False, debug=False):

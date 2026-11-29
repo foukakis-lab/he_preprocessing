@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from reftools import inputs, npz, real
-from reftools.cases import RefCase
+from reftools.cases import RefCase, images_for
 
 HERE = Path(__file__).resolve().parent
 DIR = "pkg.mod.func"
@@ -232,7 +232,7 @@ def test_folder_errors_have_no_path(tmp_path: Path) -> None:
     assert SECRET not in str(e.value) and str(tmp_path) not in str(e.value)
 
 
-def run_pytest(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def run_pytest(env: dict[str, str], *extra: str) -> subprocess.CompletedProcess[str]:
     e = {k: v for k, v in os.environ.items() if k != real.REAL_ENV} | env
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-m", "reference_real", "-q", "--tb=no",
@@ -246,13 +246,53 @@ def test_real_tests_skip_without_env() -> None:
     assert r.returncode == 0 and "skipped" in r.stdout and "passed" not in r.stdout
 
 
+def add_registered_cases(root: Path) -> None:
+    """Fake references for every registered case the real harness compares.
+
+    Each expected output is the case's own ``call`` on the fake tiles, mapped
+    like the real run (every tile, or the fit tile only); a call that raises is
+    stored as status ``error`` (no reference). No per-case lists: it follows
+    whatever ``tests/cases`` registers.
+    """
+    import cases
+
+    tiles = {t: np.array(Image.open(root / "tiles" / f"{t}.png")) for t in TILES}
+    for batch, group in (("batch_001", TILES[:2]), ("batch_002", TILES[2:])):
+        report = root / "outputs" / batch / "report.json"
+        data = json.loads(report.read_text())
+        for c in [*cases.SYNTHETIC]:
+            mode = real.tile_mode(c)
+            if mode is None:
+                continue
+            wanted = TILES[:1] if mode == "fit" else TILES
+            for t in (t for t in group if t in wanted):
+                key = f"{c.dir}/{t}__{c.variant}"
+                imgs = {real.FIT_NAME: tiles[TILES[0]], t: tiles[t]}
+                name = real.FIT_NAME if mode == "fit" else t
+                try:
+                    out = c.call(images_for(c, imgs), name)
+                    npz.save(out, root / "outputs" / batch / f"{key}.npz")
+                    status = "ok"
+                except Exception:
+                    status = "error"
+                data["results"][key] = {"case": c.dir, "status": status, "error": ""}
+        report.write_text(json.dumps(data))
+
+
 def test_real_run_on_fake_folder_prints_no_path(tmp_path: Path) -> None:
-    r = run_pytest({real.REAL_ENV: str(build(tmp_path))})
+    root = build(tmp_path)
+    add_registered_cases(root)
+    r = run_pytest({real.REAL_ENV: str(root)})
+    out = r.stdout + r.stderr
     assert r.returncode == 0, r.stdout
-    assert "1 passed" in r.stdout
-    assert (
-        str(tmp_path) not in r.stdout + r.stderr and SECRET not in r.stdout + r.stderr
-    )
+    assert "real-slide comparison" in out
+    compared = [
+        line for line in out.splitlines()
+        if "|" in line and "not compared" not in line and "case " not in line[:5]
+        and line.split("|")[2].strip().isdigit() and int(line.split("|")[2]) > 0
+    ]  # fmt: skip
+    assert compared, out  # at least one case really compared
+    assert str(tmp_path) not in out and SECRET not in out
 
 
 def test_real_run_with_unusable_folder_fails(tmp_path: Path) -> None:

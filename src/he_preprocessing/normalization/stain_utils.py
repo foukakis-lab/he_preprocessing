@@ -12,17 +12,7 @@ import cv2 as cv
 import spams
 import matplotlib.pyplot as plt
 from he_preprocessing.utils.image import is_uint8_image
-
-
-def read_image(path):
-    """
-    Read an image to RGB uint8
-    :param path:
-    :return:
-    """
-    im = cv.imread(path)
-    im = cv.cvtColor(im, cv.COLOR_BGR2RGB)
-    return im
+from he_preprocessing.io import read_image  # noqa: F401
 
 
 def show_colors(C):
