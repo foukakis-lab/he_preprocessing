@@ -60,3 +60,30 @@ def test_mask_percent_debug_logs_and_matches(caplog):
         r.levelno == logging.DEBUG and "Mask Percentage" in r.getMessage()
         for r in caplog.records
     )
+
+
+def test_mask_percent_uint8_sum_does_not_wrap():
+    img = np.zeros((10, 10, 3), dtype=np.uint8)
+    img[:3, :] = (128, 128, 0)  # sum 256 wrapped to 0 in uint8
+    img[3:5, :] = (255, 255, 255)
+    assert masks.mask_percent(img) == pytest.approx(50.0)
+
+
+def test_mask_percent_all_zero_uint8_is_100():
+    assert masks.mask_percent(np.zeros((4, 5, 3), dtype=np.uint8)) == 100.0
+
+
+def test_mask_percent_2d_bool_mask_unchanged():
+    m = np.zeros((4, 4), dtype=bool)
+    m[:1] = True
+    assert masks.mask_percent(m) == 75.0
+
+
+def test_mask_percent_does_not_modify_input():
+    img = np.zeros((6, 6, 3), dtype=np.uint8)
+    img[:2] = (128, 128, 0)
+    img = _readonly(img)
+    before = img.copy()
+    masks.mask_percent(img)
+    assert np.array_equal(img, before)
+    assert img.dtype == np.uint8
