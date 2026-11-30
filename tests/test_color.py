@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -65,3 +67,32 @@ def test_rgb2hsd_batch_equals_tiles_one_by_one():
     assert out.shape == (2, 5, 7, 3)
     for k in range(2):
         assert np.array_equal(out[k], color.rgb2hsd(batch[k]))
+
+
+def test_rgb2hsd_uint8_equals_float_path():
+    rng = np.random.default_rng(4)
+    tile = rng.integers(0, 256, (5, 7, 3), dtype=np.uint8)
+    tile[0, 0] = 0
+    tile[2, 3, 1] = 0
+    batch = rng.integers(0, 256, (2, 5, 7, 3), dtype=np.uint8)
+    for x in (tile, batch):
+        out = color.rgb2hsd(x)
+        assert out.dtype == np.float64
+        assert np.array_equal(out, color.rgb2hsd(x.astype(np.float64) / 255.0))
+
+
+def test_rgb2hsd_all_black_uint8_is_finite_and_warning_free():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        out = color.rgb2hsd(np.zeros((4, 4, 3), dtype=np.uint8))
+    assert out.shape == (4, 4, 3)
+    assert np.isfinite(out).all()
+
+
+def test_rgb2hsd_does_not_write_uint8_input():
+    img = np.random.default_rng(5).integers(0, 256, (6, 6, 3), dtype=np.uint8)
+    img[0, 0] = 0
+    ro = _readonly(img)
+    out = color.rgb2hsd(ro)
+    assert np.array_equal(ro, img)
+    assert np.isfinite(out).all()

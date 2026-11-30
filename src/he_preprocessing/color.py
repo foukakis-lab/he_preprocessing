@@ -36,12 +36,16 @@ def rgb2hsd(X: np.ndarray) -> np.ndarray:
 
     Args:
         X: RGB array of shape (..., 3), e.g. a tile (H, W, 3) or a batch
-            (N, H, W, 3).
+            (N, H, W, 3). uint8 input is scaled to [0, 1] (divided by 255);
+            float input is expected to be in [0, 1]. X is not modified.
 
     Returns:
         Array with the same leading shape and channels (D, cx, cy).
     """
-    X = X.copy()
+    if X.dtype == np.uint8:
+        X = X.astype(np.float64) / 255.0
+    else:
+        X = X.copy()
     eps = np.finfo(float).eps
     X[np.where(X == 0.0)] = eps
 

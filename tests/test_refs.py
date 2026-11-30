@@ -413,6 +413,16 @@ def test_update(cli: Main, code: Code, ref: Path, registry: Path, capsys: Any) -
     assert entries(ref)[f"{G}/noinput__default"]["seconds"] == 0.1
 
 
+def test_update_accepts_step_with_letter_suffix(
+    cli: Main, code: Code, ref: Path, registry: Path
+) -> None:
+    code.delta = 0.5
+    assert cli("update", "--step", "S12b", "--reason", "r", "--keys", f"{F}/*") == 0
+    assert [e["step"] for e in refs.load_registry(registry)] == ["S12b"]
+    assert (ref / f"synthetic/history/S12b/{F}/a__v.npz").is_file()
+    assert entries(ref)[f"{F}/a__v"]["updated_by"] == "S12b"
+
+
 def test_update_error_status(cli: Main, code: Code, ref: Path, registry: Path) -> None:
     code.raise_g = True
     key = f"{G}/noinput__default"
@@ -442,6 +452,11 @@ def _argv(command: str, *rest: str, step: str = "S46", reason: str = "r") -> lis
         (_argv("update", "--expect-error", "--keys", f"{F}/a__v"), "", "did not raise"),
         (_argv("update", "--keys", "pkg.zzz/*"), "", "matches no key"),
         (_argv("update", "--keys", f"{F}/a__v", step="46"), "", "--step must"),
+        (_argv("update", "--keys", f"{F}/a__v", step="S1"), "", "--step must"),
+        (_argv("update", "--keys", f"{F}/a__v", step="S123"), "", "--step must"),
+        (_argv("update", "--keys", f"{F}/a__v", step="S12B"), "", "--step must"),
+        (_argv("update", "--keys", f"{F}/a__v", step="s12"), "", "--step must"),
+        (_argv("update", "--keys", f"{F}/a__v", step="S12bb"), "", "--step must"),
         (_argv("update", "--keys", f"{F}/a__v", reason=" "), "", "--reason is empty"),
         (_argv("add", "--keys", f"{F}/a__v"), "", "status is ok; use update"),
         (_argv("update", "--keys", f"{F}/a__v"), "unregistered", "no case registered"),

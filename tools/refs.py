@@ -89,7 +89,7 @@ REFERENCE = TESTS / "reference"
 REGISTRY = TESTS / "reference_updates.py"
 RUNS = ("synthetic", "slide")
 ERROR = "error"
-STEP = re.compile(r"S\d\d")
+STEP = re.compile(r"S\d\d[a-z]?")
 MAX_ERROR_LEN = 1000
 
 
@@ -403,7 +403,7 @@ def _write(
 
 def _check_step(step: str, reason: str) -> None:
     if not STEP.fullmatch(step):
-        raise Refused(f"--step must look like S46, not {step!r}")
+        raise Refused(f"--step must look like S46 or S12b, not {step!r}")
     if not reason.strip():
         raise Refused("--reason is empty")
 
