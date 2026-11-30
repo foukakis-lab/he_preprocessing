@@ -580,4 +580,22 @@ UPDATES: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "step": "S16",
+        "action": "update",
+        "run": "synthetic",
+        "reason": "keep_tile measures tissue share within roi_mask (was ignored)",
+        "keys": [
+            {
+                "key": "ut_keep_tile_roi/he_03__ts256_thr0.5_roi_left_half",
+                "old_status": "ok",
+                "status": "ok",
+                "hash": "0e8acc56a1f8c0a59f9c546fff81726a994d4529bcae455489a69e4fb8e70ca8",
+                "error": None,
+                "max_abs_diff": 1.0,
+                "share_differing": 1.0,
+                "problems": [],
+            },
+        ],
+    },
 ]

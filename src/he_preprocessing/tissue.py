@@ -151,29 +151,47 @@ def keep_tile(
       tile_size: The width and height of a square tile to be generated.
       tissue_threshold: Tissue percentage threshold.
       pens_threshold: Pens percentage threshold.
-      roi_mask: Roi mask to apply to tile before calculating the percentage.
+      roi_mask: Region of interest as a bool or uint8 (255/0) mask with the
+        tile's height and width. If given, the tissue percentage is the share
+        of tissue within the ROI, measured on the original tile; an empty ROI
+        gives False. With pad=True the mask is padded like the tile (padding
+        is outside the ROI). A mask of a different height or width raises
+        ValueError. Neither tile nor mask is modified.
     Returns:
       A Boolean indicating whether a tile should be kept for future usage.
     """
+    roi = None
+    if roi_mask is not None:
+        roi = uint8_to_bool(roi_mask)
+        if roi.shape != tile.shape[:2]:
+            raise ValueError(
+                f"roi_mask shape {roi.shape} does not match tile height and "
+                f"width {tile.shape[:2]}"
+            )
+
     if pad:
         if tile.shape[0] < tile_size or tile.shape[1] < tile_size:
             tile = pad_image(tile, tile_size, 255)
-
-    if (roi_mask is not None or roi_mask != np.array(None)) and np.any(
-        uint8_to_bool(roi_mask) is False  # type: ignore[arg-type]
-    ):
-        tile[np.where(uint8_to_bool(roi_mask) == False)] = [255, 255, 255]  # type: ignore[arg-type]  # noqa: E712
+            if roi is not None:
+                # pad_image places the padding the same way for the 2-D mask
+                # (it returns it with a trailing axis of length 1); the
+                # padding is outside the ROI.
+                roi = pad_image(roi.astype(np.uint8), tile_size, 0)[..., 0].astype(bool)
 
     if tile.shape[0:2] == (tile_size, tile_size):
-        # Check 1
-        percentage1 = tissue_percent_1(tile)
-        check1 = percentage1 >= tissue_threshold
-
-        # Check 2
-        percentage2 = tissue_percent_2(tile)
-        check2 = percentage2 >= tissue_threshold
-
-        check = check1 and check2
+        if roi is None:
+            # Check 1
+            percentage1 = tissue_percent_1(tile)
+            # Check 2
+            percentage2 = tissue_percent_2(tile)
+            check = percentage1 >= tissue_threshold and percentage2 >= tissue_threshold
+        elif not roi.any():
+            check = False
+        else:
+            # Tissue share within the ROI, on the original tile.
+            percentage1 = rgb2gray_1(tile)[roi].mean()
+            percentage2 = rgb2gray_2(tile)[roi].mean()
+            check = percentage1 >= tissue_threshold and percentage2 >= tissue_threshold
     else:
         check = False
 

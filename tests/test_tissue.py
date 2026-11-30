@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from he_preprocessing import tissue
+from he_preprocessing.imageops import pad_image
 
 
 def _readonly(a):
@@ -71,12 +72,86 @@ def test_keep_tile_pad_does_not_write_input():
     assert np.array_equal(tile, before)
 
 
+def _half_tissue_tile():
+    """64x64: left half dense dark texture (tissue), right half white."""
+    rng = np.random.default_rng(1)
+    tile = np.full((64, 64, 3), 255, np.uint8)
+    tile[:, :32] = rng.integers(20, 120, (64, 32, 3), dtype=np.uint8)
+    return _readonly(tile)
+
+
+def _roi(side, dtype=np.uint8):
+    roi = np.zeros((64, 64), np.uint8)
+    if side == "left":
+        roi[:, :32] = 255
+    else:
+        roi[:, 32:] = 255
+    return roi.astype(bool) if dtype is bool else roi
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, bool])
+def test_keep_tile_roi_over_background_half_rejects(dtype):
+    tile = _half_tissue_tile()
+    # whole tile: shares 0.66 / 0.53 (checks 1 / 2); right half: 0.33 / 0.06
+    assert tissue.keep_tile(tile, 64, 0.5)
+    assert not tissue.keep_tile(tile, 64, 0.5, roi_mask=_roi("right", dtype))
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, bool])
+def test_keep_tile_roi_over_tissue_half_keeps(dtype):
+    tile = _half_tissue_tile()
+    # no ROI: the whole-tile share (0.66 / 0.53) is below 0.7; in the tissue half
+    # it is 1.0 / 1.0
+    assert not tissue.keep_tile(tile, 64, 0.7)
+    assert tissue.keep_tile(tile, 64, 0.7, roi_mask=_roi("left", dtype))
+
+
+def test_keep_tile_empty_roi_is_false():
+    tile = _half_tissue_tile()
+    assert not tissue.keep_tile(tile, 64, 0.0, roi_mask=np.zeros((64, 64), np.uint8))
+
+
+def test_keep_tile_wrong_tile_size_is_false_with_roi():
+    assert not tissue.keep_tile(
+        _half_tissue_tile(), 128, 0.0, roi_mask=np.full((64, 64), 255, np.uint8)
+    )
+
+
 def test_keep_tile_roi_mask_does_not_write_input():
-    tile = _tile(40, 40)
-    roi = _readonly(np.zeros((40, 40), np.uint8))
+    tile = _half_tissue_tile()
     before = tile.copy()
-    tissue.keep_tile(tile, 40, 0.5, roi_mask=roi)
+    tissue.keep_tile(tile, 64, 0.5, roi_mask=_readonly(_roi("right")))
     assert np.array_equal(tile, before)
+
+
+@pytest.mark.parametrize("shape", [(64, 32), (32, 64), (63, 64)])
+def test_keep_tile_roi_shape_mismatch_raises(shape):
+    roi = np.full(shape, 255, np.uint8)
+    with pytest.raises(ValueError, match="roi_mask shape"):
+        tissue.keep_tile(_half_tissue_tile(), 64, 0.5, roi_mask=roi)
+
+
+def test_keep_tile_roi_pad_aligns_with_padded_tile():
+    # dark 30x20 tile padded white to 64x64: rows 17..46, cols 22..41
+    tile = _readonly(np.full((30, 20, 3), 50, np.uint8))
+    x1, y1 = (64 - 30) // 2, (64 - 20) // 2
+    roi = np.full((30, 20), 255, np.uint8)
+    padded_tile = pad_image(tile, 64, 255)
+    padded_roi = pad_image(roi, 64, 0)[..., 0].astype(bool)
+    assert padded_roi.shape == (64, 64)
+    assert padded_roi[x1 : x1 + 30, y1 : y1 + 20].all()
+    assert padded_roi.sum() == 30 * 20
+    assert (padded_tile[padded_roi] == 50).all()  # ROI sits on the dark pixels
+    assert tissue.keep_tile(tile, 64, 0.9, roi_mask=roi, pad=True)
+    # no ROI: the whole padded tile is mostly white, so it is rejected
+    assert not tissue.keep_tile(tile, 64, 0.9, pad=True)
+
+
+def test_keep_tile_roi_pad_only_area_is_empty_roi():
+    tile = _readonly(np.full((30, 20, 3), 50, np.uint8))
+    assert not tissue.keep_tile(
+        tile, 64, 0.0, roi_mask=np.zeros((30, 20), np.uint8), pad=True
+    )
 
 
 @pytest.mark.parametrize("method", ["otsu", "", "OD"])
