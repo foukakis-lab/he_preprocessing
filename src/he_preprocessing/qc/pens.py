@@ -51,6 +51,14 @@ PENS_RGB: dict[str, list[tuple[int, int, int]]] = {
 
 
 def pen_percent(img_np: np.ndarray, pen_color: str) -> float:
+    """Fraction (0-1) of pixels matching the thresholds of a pen colour.
+
+    Raises ValueError for a colour not in PENS_RGB. The input is not modified.
+    """
+    if pen_color not in PENS_RGB:
+        raise ValueError(
+            f"pen_color='{pen_color}' not supported; use one of {sorted(PENS_RGB)}"
+        )
     r, g, b = img_np[..., 0], img_np[..., 1], img_np[..., 2]
     thresholds = PENS_RGB[pen_color]
 
@@ -76,9 +84,11 @@ def pen_percent(img_np: np.ndarray, pen_color: str) -> float:
             mask = mask | (r < t[0]) & (g < t[1]) & (b > t[2])
 
     else:
-        raise Exception(f"Error: pen_color='{pen_color}' not supported")
+        raise ValueError(
+            f"pen_color='{pen_color}' not supported; use one of {sorted(PENS_RGB)}"
+        )
 
-    percentage: float = mask.avg() / 255.0  # type: ignore[attr-defined]
+    percentage: float = mask.mean()
     # percentage = np.round(percentage, decimals=5) if percentage > 0 else 0
 
     return percentage

@@ -16,8 +16,7 @@ _PEN = "he_preprocessing.quality_control.pens.pen_percent"
 _TILE = "tile_3 (x=100, y=200, w=400, h=400)"
 _TILE_FLOAT = "tile_7 (x=10.5, y=20, w=64, h=64.25)"
 
-_RGB_REASON = "AttributeError: ndarray has no avg (fixed in S18); unit-tested"
-_BLACK_REASON = "KeyError: unknown colour (ValueError from S18); unit-tested"
+_BLACK_REASON = "ValueError: unknown colour (D16); unit-tested"
 
 
 def _write_cell(directory, x, y):
@@ -44,20 +43,20 @@ def _cell_in_tile(x, y):
     return call
 
 
-def _pen(color, reason):
+def _pen(color, reason=None):
     return RefCase(
         _PEN,
         color,
         inputs.ALL,
         lambda images, name: pen_percent(images[name], color),
-        no_reference={n: reason for n in inputs.ALL},
+        no_reference={n: reason for n in inputs.ALL} if reason else {},
     )
 
 
 SYNTHETIC = [
-    _pen("red", _RGB_REASON),
-    _pen("green", _RGB_REASON),
-    _pen("blue", _RGB_REASON),
+    _pen("red"),
+    _pen("green"),
+    _pen("blue"),
     _pen("black", _BLACK_REASON),
     RefCase("get_tile_coords", "default", None, _tile_coords(_TILE)),
     RefCase("get_tile_coords", "float", None, _tile_coords(_TILE_FLOAT)),

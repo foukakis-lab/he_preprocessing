@@ -26,23 +26,49 @@ def _image():
     return img
 
 
+# First threshold of each pen colour in PENS_RGB, and a pixel that satisfies it.
+PEN_PIXELS = {
+    "red": (200, 50, 60),
+    "green": (50, 200, 200),
+    "blue": (10, 10, 250),
+}
+
+
+def _tile_with(color, k):
+    img = np.full((10, 10, 3), 255, dtype=np.uint8)
+    img.reshape(-1, 3)[:k] = PEN_PIXELS[color]
+    img.flags.writeable = False
+    return img
+
+
 @pytest.mark.parametrize("color", ["red", "green", "blue"])
-def test_pen_percent_raises_until_s18(color):
-    with pytest.raises(AttributeError):
-        pen_percent(_image(), color)
+@pytest.mark.parametrize("k", [0, 1, 7, 50, 100])
+def test_pen_percent_known_pixel_counts(color, k):
+    assert pen_percent(_tile_with(color, k), color) == pytest.approx(k / 100)
 
 
-def test_pen_percent_unknown_colour_raises_keyerror():
+@pytest.mark.parametrize("color", ["red", "green", "blue"])
+def test_pen_percent_no_pen_pixels_is_zero(color):
+    white = np.full((10, 10, 3), 255, dtype=np.uint8)
+    assert pen_percent(white, color) == 0.0
+
+
+@pytest.mark.parametrize("color", ["red", "green", "blue"])
+def test_pen_percent_is_fraction(color):
+    value = pen_percent(_image(), color)
+    assert 0.0 <= value <= 1.0
+
+
+def test_pen_percent_unknown_colour_raises_valueerror():
     assert "black" not in PENS_RGB
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="black"):
         pen_percent(_image(), "black")
 
 
 def test_pen_percent_does_not_modify_input():
-    img = _image()
+    img = _tile_with("red", 30)
     before = img.copy()
-    with pytest.raises(AttributeError):
-        pen_percent(img, "red")
+    pen_percent(img, "red")
     assert np.array_equal(img, before)
 
 
