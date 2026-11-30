@@ -67,6 +67,11 @@ from he_preprocessing.io import (  # noqa: F401
     save_img,
     save_thumbnail,
 )
+from he_preprocessing.masks import (  # noqa: F401
+    mask_gray,
+    mask_rgb,
+    uint8_to_bool,
+)
 
 # References for used modules and libraries
 """
@@ -166,53 +171,6 @@ def open_slide_np(slide_f, folder=None, downsample=32):
     return slide_img, d_factor
 
 
-# Apply a binary mask to an rgb image
-def mask_rgb(rgb, mask, background=None):
-    """
-    Apply a binary (T/F, 1/0) mask to a 3-channel RGB image and output the result.
-
-    Args:
-        rgb: RGB image as a NumPy array.
-        mask: An image mask to determine which pixels in the original image should be displayed.
-        background: background color to apply; if none, then it applies the mask's default
-    Returns:
-        NumPy array representing an RGB image with mask applied.
-    """
-    if len(mask.shape) < 3 or mask.shape[-1] == 1:
-        if background:
-            if type(background) not in [list, tuple]:
-                background = [background for _ in range(rgb.shape[-1])]
-            result = rgb
-            for i in range(rgb.shape[-1]):
-                result[~mask, i] = background[i]
-        else:
-            result = rgb * np.dstack([mask, mask, mask])
-    else:
-        if background:
-            if type(background) not in [list, tuple]:
-                background = [background, background, background]
-            result = rgb
-            result[~mask] = background
-        else:
-            result = rgb * mask
-    return result
-
-
-# Apply a binary mask to an rgb image
-def mask_gray(gray, mask):
-    """
-    Apply a binary (T/F, 1/0) mask to a 1-channel grayscale image and output the result.
-
-    Args:
-        gray: Grayscale image as a NumPy array.
-        mask: An image mask to determine which pixels in the original image should be displayed.
-    Returns:
-        NumPy array representing an RGB image with mask applied.
-    """
-    result = gray * mask
-    return result
-
-
 def rgb_to_hues(rgb):
     """
     Convert RGB NumPy array to 1-dimensional array of hue values (HSV H values in degrees).
@@ -226,18 +184,6 @@ def rgb_to_hues(rgb):
     hsv = filter.filter_rgb_to_hsv(rgb, debug=False)
     h = filter.filter_hsv_to_h(hsv, debug=False)
     return h
-
-
-def uint8_to_bool(np_img):
-    """
-    Convert NumPy array of uint8 (255,0) values to bool (True,False) values
-    Args:
-      np_img: Binary image as NumPy rray of uint8 (255,0) values.
-    Returns:
-      NumPy array of bool (True,False) values.
-    """
-    result = (np_img / 255).astype(bool)
-    return result
 
 
 def rgb2gray_1(tile):

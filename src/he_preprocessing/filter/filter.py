@@ -42,6 +42,7 @@ from he_preprocessing.constants import (
     THUMBNAIL_SIZE,
     bcolors,
 )
+from he_preprocessing.masks import mask_percent  # noqa: F401
 from he_preprocessing.normalization.stain_norm import StainNormalizer
 from he_preprocessing.quality_control import pens
 from he_preprocessing.utils import image as ut_image
@@ -1245,28 +1246,6 @@ def filter_canny(
     if debug:
         np_info(can, "Canny Edges", t.elapsed(), debug=(debug))
     return can
-
-
-def mask_percent(np_img, debug=False):
-    """
-    Determine the percentage of a NumPy array that is masked (how many of the values are 0 values).
-
-    Args:
-      np_img: Image as a NumPy array.
-      debug: Show debug info if True.
-    Returns:
-      The percentage of the NumPy array that is masked.
-    """
-    if debug:
-        t = Timer()
-    if (len(np_img.shape) == 3) and (np_img.shape[2] == 3):
-        np_sum = np_img[:, :, 0] + np_img[:, :, 1] + np_img[:, :, 2]
-        mask_percentage = 100 - np.count_nonzero(np_sum) / np_sum.size * 100
-    else:
-        mask_percentage = 100 - np.count_nonzero(np_img) / np_img.size * 100
-    if debug:
-        np_info(mask_percentage, "Mask Percentage", t.elapsed(), debug=(debug))
-    return mask_percentage
 
 
 def draw_tiles(
