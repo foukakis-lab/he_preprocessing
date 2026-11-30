@@ -1,8 +1,11 @@
+"""Cell and tile coordinates."""
+
 import json
-from dotmap import DotMap
+
+from dotmap import DotMap  # type: ignore[import-untyped]
 
 
-def check_cell_in_tile(tile_name, cell_path):
+def check_cell_in_tile(tile_name: str, cell_path: str) -> bool:
     """
     Check if cell is out of the tile's boundaries.
 
@@ -22,7 +25,7 @@ def check_cell_in_tile(tile_name, cell_path):
     return False
 
 
-def get_tile_coords(tile_name):
+def get_tile_coords(tile_name: str) -> DotMap:
     """
     Get coordinates of a tile.
 
@@ -33,7 +36,7 @@ def get_tile_coords(tile_name):
         DotMap(x=, y=)
     """
     tile_coords = tile_name.split("(")[1].split(")")[0].split(",")
-    coords = {}
+    coords: dict[str, int | float] = {}
     for entry in tile_coords:
         key, value = entry.split("=")
         try:
@@ -43,7 +46,7 @@ def get_tile_coords(tile_name):
     return DotMap(coords)
 
 
-def get_cell_coords(cell_path):
+def get_cell_coords(cell_path: str) -> DotMap:
     """
     Get coordinates for the centorid of the cell's nucleus.
 

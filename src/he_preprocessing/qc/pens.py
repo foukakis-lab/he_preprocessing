@@ -1,5 +1,9 @@
+"""Pen mark detection."""
+
+import numpy as np
+
 # ref: https://github.com/CODAIT/deep-histopath/blob/master/deephistopath/wsi/filter.py
-PENS_RGB = {
+PENS_RGB: dict[str, list[tuple[int, int, int]]] = {
     "red": [
         (150, 80, 90),
         (110, 20, 30),
@@ -46,7 +50,7 @@ PENS_RGB = {
 }
 
 
-def pen_percent(img_np, pen_color):
+def pen_percent(img_np: np.ndarray, pen_color: str) -> float:
     r, g, b = img_np[..., 0], img_np[..., 1], img_np[..., 2]
     thresholds = PENS_RGB[pen_color]
 
@@ -74,7 +78,7 @@ def pen_percent(img_np, pen_color):
     else:
         raise Exception(f"Error: pen_color='{pen_color}' not supported")
 
-    percentage = mask.avg() / 255.0
+    percentage: float = mask.avg() / 255.0  # type: ignore[attr-defined]
     # percentage = np.round(percentage, decimals=5) if percentage > 0 else 0
 
     return percentage

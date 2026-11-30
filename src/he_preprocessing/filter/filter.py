@@ -44,7 +44,6 @@ from he_preprocessing.constants import (
 )
 from he_preprocessing.masks import mask_percent  # noqa: F401
 from he_preprocessing.normalization.stain_norm import StainNormalizer
-from he_preprocessing.quality_control import pens
 from he_preprocessing.utils import image as ut_image
 from he_preprocessing.utils.image import (
     display_img,
