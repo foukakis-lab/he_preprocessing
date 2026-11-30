@@ -21,7 +21,8 @@ def mask_rgb(
         mask: An image mask to determine which pixels in the original image
             should be displayed.
         background: background color to apply; if none, then it applies the
-            mask's default
+            mask's default. With a 3-channel mask, each channel's background
+            value is applied where that channel of the mask is False.
     Returns:
         New NumPy array representing an RGB image with mask applied.
     """
@@ -39,8 +40,10 @@ def mask_rgb(
         if background:
             if type(background) not in [list, tuple]:
                 background = [background, background, background]
+            assert isinstance(background, (list, tuple))
             result = rgb.copy()
-            result[~mask] = background
+            for i in range(rgb.shape[-1]):
+                result[~mask[..., i], i] = background[i]
         else:
             result = rgb * mask
     return result

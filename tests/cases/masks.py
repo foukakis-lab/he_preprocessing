@@ -9,12 +9,6 @@ from he_preprocessing import masks
 _I = "he_preprocessing.utils.image."
 _F = "he_preprocessing.filter.filter."
 
-_MASK3_ERR = {
-    n: "ValueError: boolean index assignment cannot assign 3 input values "
-    "(fixed in S14); unit-tested"
-    for n in inputs.HEAVY
-}
-
 
 def _mask_rgb(images, name, background=None, mask3=False):
     img = images[name]
@@ -54,7 +48,6 @@ SYNTHETIC = [
         "mask3_bg255",
         inputs.HEAVY,
         lambda images, name: _mask_rgb(images, name, background=255, mask3=True),
-        no_reference=_MASK3_ERR,
     ),
     RefCase(
         "mask_rgb_mask3_bg_list",
@@ -63,7 +56,6 @@ SYNTHETIC = [
         lambda images, name: _mask_rgb(
             images, name, background=[255, 0, 0], mask3=True
         ),
-        no_reference=_MASK3_ERR,
     ),
     RefCase("mask_gray", "default", inputs.HEAVY, _mask_gray),
     RefCase(

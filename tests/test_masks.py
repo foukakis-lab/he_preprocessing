@@ -42,11 +42,31 @@ def test_mask_rgb_default_does_not_write_input(rgb_and_mask):
 
 
 @pytest.mark.parametrize("background", [255, [255, 0, 0]])
-def test_mask_rgb_mask3_with_background_raises(rgb_and_mask, background):
+def test_mask_rgb_mask3_equal_channels_matches_2d(rgb_and_mask, background):
     img, mask = rgb_and_mask
     mask3 = np.dstack([mask] * 3)
-    with pytest.raises(ValueError):
-        masks.mask_rgb(img, mask3, background=background)
+    out = masks.mask_rgb(img, mask3, background=background)
+    assert np.array_equal(out, masks.mask_rgb(img, mask, background=background))
+    assert out.dtype == img.dtype
+
+
+def test_mask_rgb_mask3_background_is_per_channel():
+    img = np.full((2, 2, 3), 9, np.uint8)
+    mask3 = np.ones((2, 2, 3), bool)
+    mask3[0, 1, 0] = False
+    out = masks.mask_rgb(img, mask3, background=[255, 1, 2])
+    expected = img.copy()
+    expected[0, 1, 0] = 255
+    assert np.array_equal(out, expected)
+
+
+def test_mask_rgb_mask3_background_does_not_write_input(rgb_and_mask):
+    img, mask = rgb_and_mask
+    before = img.copy()
+    img.setflags(write=False)
+    out = masks.mask_rgb(img, np.dstack([mask] * 3), background=[255, 0, 0])
+    assert np.array_equal(img, before)
+    assert out is not img
 
 
 def test_mask_percent_debug_logs_and_matches(caplog):
