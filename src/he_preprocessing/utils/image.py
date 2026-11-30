@@ -72,6 +72,17 @@ from he_preprocessing.masks import (  # noqa: F401
     mask_rgb,
     uint8_to_bool,
 )
+from he_preprocessing.tissue import (  # noqa: F401
+    bw_histogram,
+    get_tissue_mask,
+    is_blurry,
+    keep_tile,
+    normalize_per_tissue_area,
+    rgb2gray_1,
+    rgb2gray_2,
+    tissue_percent_1,
+    tissue_percent_2,
+)
 
 # References for used modules and libraries
 """
@@ -184,228 +195,6 @@ def rgb_to_hues(rgb):
     hsv = filter.filter_rgb_to_hsv(rgb, debug=False)
     h = filter.filter_hsv_to_h(hsv, debug=False)
     return h
-
-
-def rgb2gray_1(tile):
-    """
-    Convert a rgb image to grayscale and applied several morphological operations.
-    Args:
-      tile: A 3D NumPy array of shape (tile_size, tile_size, channels).
-    Returns:
-      A 2D NumPy array of shape (tile_size, tile_size)
-      representing the grayscale version of the RGB image.
-    """
-    # Convert 3D RGB image to 2D grayscale image, from
-    # 0 (dense tissue) to 1 (plain background).
-    tile = rgb2gray(tile)
-    # 8-bit depth complement, from 1 (dense tissue)
-    # to 0 (plain background).
-    tile = 1 - tile
-    # Canny edge detection with hysteresis thresholding.
-    # This returns a binary map of edges, with 1 equal to
-    # an edge. The idea is that tissue would be full of
-    # edges, while background would not.
-    tile = sk_feature.canny(tile)
-    # Binary closing, which is a dilation followed by
-    # an erosion. This removes small dark spots, which
-    # helps remove noise in the background.
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(10))
-    # Binary dilation, which enlarges bright areas,
-    # and shrinks dark areas. This helps fill in holes
-    # within regions of tissue.
-    tile = sk_morphology.binary_dilation(tile, sk_morphology.disk(10))
-    # Fill remaining holes within regions of tissue.
-    tile = binary_fill_holes(tile)
-    return tile
-
-
-def rgb2gray_2(tile):
-    """
-    Convert a rgb image to grayscale based on optical density and applied several morphological operations.
-    Args:
-      tile: A 3D NumPy array of shape (tile_size, tile_size, channels).
-    Returns:
-      A 2D NumPy array of shape (tile_size, tile_size)
-      representing the grayscale version of the RGB image.
-    """
-    # Convert to optical density values
-    tile = rgb2od(tile)
-    # Threshold at beta
-    beta = 0.15
-    tile = np.min(tile, axis=2) >= beta
-    # Apply morphology for same reasons as above.
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(2))
-    tile = sk_morphology.binary_dilation(tile, sk_morphology.disk(2))
-    tile = binary_fill_holes(tile, sk_morphology.disk(10))
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(2))
-    return tile
-
-
-# def optical_density(tile):
-#     """
-#     Convert a tile to optical density values.
-#     Args:
-#       tile: A 3D NumPy array of shape (tile_size, tile_size, channels).
-#     Returns:
-#       A 3D NumPy array of shape (tile_size, tile_size, channels)
-#       representing optical density values.
-#     """
-#     tile = tile.astype(np.float64)
-#     # od = -np.log10(tile/255 + 1e-8)
-#     od = -np.log((tile + 1) / 240)
-#     return od
-
-
-def bw_histogram(np_img, max_value="auto"):
-    """
-    Get the histogram of the grayscale version of an image
-    Args:
-      np_img: Image as a NumPy array.
-      max_value: Maximum value that can be observed in the NumPy image.
-                 Auto means that it will be either 255 if maximum value
-                 is more than 1, otherwise it will be 1. It will be either
-                 255 for 8-bit images or 1 if the image is normalized.
-    Returns:
-      histogram
-    """
-    if len(np_img.shape) == 3 and np_img.shape[-1] == 3:
-        bw = rgb2gray(np_img)
-    else:
-        bw = np_img
-    if max_value == "auto":
-        if np.amax(bw) > 1:
-            max_value = 255
-        else:
-            max_value = 1
-    np_hist, _ = np.histogram(bw, bins=256, range=(0, max_value))
-    np_hist = np_hist.astype(float)
-    return np_hist
-
-
-def tissue_percent_1(np_img):
-    """
-    Determine the percentage of a NumPy array that is tissue based on the rgb2gray1 function.
-    Args:
-      np_img: Image as a NumPy array.
-    Returns:
-      The percentage of the NumPy array that is tissue.
-    """
-    # Binarize image
-    np_img_2 = rgb2gray_1(np_img)
-    # Calculate percentage of tissue coverage.
-    tissue_percentage = np_img_2.mean()
-    return tissue_percentage
-
-
-def tissue_percent_2(np_img):
-    """
-    Determine the percentage of a NumPy array that is tissue based on the rgb2gray2 function.
-
-    Args:
-      np_img: Image as a NumPy array.
-    Returns:
-      The percentage of the NumPy array that is tissue.
-    """
-    np_img_2 = rgb2gray_2(np_img)
-    percentage = np_img_2.mean()
-    return percentage
-
-
-def keep_tile(
-    tile, tile_size, tissue_threshold, pens_threshold=0.2, roi_mask=None, pad=False
-):
-    """
-    Determine if a tile should be kept.
-    This filters out tiles based on size and a tissue percentage
-    threshold, using a custom algorithm. If a tile has height &
-    width equal to (tile_size, tile_size), and contains greater
-    than or equal to the given percentage, then it will be kept;
-    otherwise it will be filtered out.
-    Args:
-      tile: Tile is a 3D NumPy array of shape (tile_size, tile_size, channels).
-      tile_size: The width and height of a square tile to be generated.
-      tissue_threshold: Tissue percentage threshold.
-      pens_threshold: Pens percentage threshold.
-      roi_mask: Roi mask to apply to tile before calculating the percentage.
-    Returns:
-      A Boolean indicating whether a tile should be kept for future usage.
-    """
-    if pad:
-        if tile.shape[0] < tile_size or tile.shape[1] < tile_size:
-            tile = pad_image(tile, tile_size, 255)
-
-    if (roi_mask is not None or roi_mask != np.array(None)) and np.any(
-        uint8_to_bool(roi_mask) is False
-    ):
-        tile[np.where(uint8_to_bool(roi_mask) == False)] = [255, 255, 255]
-
-    if tile.shape[0:2] == (tile_size, tile_size):
-
-        # Check 1
-        percentage1 = tissue_percent_1(tile)
-        check1 = percentage1 >= tissue_threshold
-
-        # Check 2
-        percentage2 = tissue_percent_2(tile)
-        check2 = percentage2 >= tissue_threshold
-
-        check = check1 and check2
-    else:
-        check = False
-
-    # TODO: Test it!!
-    # if pens.pen_percent(tile) <= pens_threshold:
-    #     check = check and True
-    # else:
-    #     check = check and False
-
-    return check
-
-
-def is_blurry(np_img, threshold: int, normalize: bool = True, masked=False, verbose=0):
-    """
-    Detects if an image is blurry using the laplacian method of cv2.
-    Args:
-        np_img: The NumPy array representing the image.
-        threshold: The threshold under which the image is considered blurry.
-        normalize: Normalize the variance per tissue area.
-        masked: Calculate variance based only on tissue area.
-        verbose: Return blurriness variance if verbose > 0.
-    """
-    import cv2 as cv
-
-    gray = rgb2gray(np_img)
-
-    # ddepth: Depth of the destination image. Since our input is CV_8U we define ddepth = CV_16S to avoid overflow
-    # kernel_size: The kernel size of the Sobel operator to be applied internally.
-    _blurry_var = None
-    laplacian = cv.Laplacian(gray, ddepth=cv.CV_64F, ksize=1)
-
-    if masked:
-        mask = ~get_tissue_mask(np_img, method="od")
-        laplacian = np.ma.array(laplacian, mask=mask)
-
-    blurry_var = laplacian.var()
-    blurry_max = laplacian.max()
-    # blurry_var = skimage.filters.edges.laplace(np_img).var()
-    _blurry_var = blurry_var
-
-    if normalize:
-        _blurry_var = normalize_per_tissue_area(np_img, _blurry_var)
-        threshold = threshold / (np_img.shape[1] ** 2)
-
-    blurry = _blurry_var < threshold
-
-    if verbose > 0:
-        return blurry, blurry_var, blurry_max, _blurry_var, threshold
-    else:
-        return blurry
-
-
-def normalize_per_tissue_area(np_img, value):
-    grayscale = get_tissue_mask(np_img, method="od")
-    nonzero = np.count_nonzero(grayscale)
-    return value / nonzero if nonzero > 0 else np.Inf
 
 
 # Create Tile Generator
@@ -754,15 +543,6 @@ def get_tissue_centered(slide_path, downsample=10, offset=50):
         tissues.append((tissue, tissue_mask))
 
     return tissues
-
-
-def get_tissue_mask(np_img, method="od"):
-    if method == "morph":
-        return rgb2gray_1(np_img)
-    elif method == "od":
-        return rgb2gray_2(np_img)
-    else:
-        raise ValueError("method should be either 'morph' or 'od'.")
 
 
 def overlay_mask(
