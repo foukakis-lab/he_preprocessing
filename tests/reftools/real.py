@@ -21,6 +21,15 @@ How a registered case maps onto the capture (``capture_tiles.select_cases``):
   ``singleprocess_apply_function [filters]``: not compared; they still get a
   table row whose notes give the reason.
 
+A (dir, variant) that an approved fix or swap step changed (an ``update`` entry
+of ``tests/reference_updates.py``; ``add`` entries stay neutral as before) is not
+failed when its tiles differ: the tile counts as ``n_changed`` and the row says
+"changed on purpose (<step ids>)". A row whose compared tiles all differ that
+way is neutral; with some passing tiles it passes. A call that raises counts as
+changed only if that registry entry is an ``update --expect-error`` (status
+``error``). A change in type, dtype or shape always fails. Every other
+difference still fails.
+
 A case passes only if at least one tile was compared and none failed. Tiles
 missing from every report (crashed batch) fail; old non-ok statuses are counted
 in the notes, not failed.
@@ -32,9 +41,10 @@ the current input is named by its tile id. Cases need no flag for this.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from PIL import Image
@@ -49,6 +59,34 @@ _EVERY_LISTS = tuple(
     frozenset(x) for x in (inputs.ALL, inputs.HEAVY, inputs.NORM, inputs.HE)
 )
 Mode = Literal["every", "fit"]
+REGISTRY = Path(__file__).resolve().parent.parent / "reference_updates.py"
+Changed = Mapping[tuple[str, str], Sequence[str]]
+
+
+def _updates(path: Path) -> list[dict[str, Any]]:
+    ns: dict[str, Any] = {"__name__": "_reference_updates"}
+    exec(compile(path.read_text(), str(path), "exec"), ns)  # as tools/refs.py
+    return [u for u in ns["UPDATES"] if u["action"] == "update"]
+
+
+def load_changed(path: Path = REGISTRY) -> dict[tuple[str, str], list[str]]:
+    """(dir, variant) -> sorted step ids of every ``update`` entry touching it."""
+    out: dict[tuple[str, str], set[str]] = {}
+    for u in _updates(path):
+        for k in u["keys"]:
+            d, _, v = split_key(k["key"])
+            out.setdefault((d, v), set()).add(u["step"])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def load_changed_errors(path: Path = REGISTRY) -> set[tuple[str, str]]:
+    """(dir, variant) with an ``update`` key whose LATEST status is ``error``."""
+    latest: dict[str, tuple[tuple[str, str], str]] = {}
+    for u in _updates(path):  # entries are in the order they were applied
+        for k in u["keys"]:
+            d, _, v = split_key(k["key"])
+            latest[k["key"]] = ((d, v), k["status"])
+    return {dv for dv, status in latest.values() if status == "error"}
 
 
 class FolderError(Exception):
@@ -90,7 +128,8 @@ class Row:
     max_abs: float = 0.0
     notes: list[str] = field(default_factory=list)
     skipped: bool = False  # not compared at all (reason in notes)
-    neutral: bool = False  # every old reference is non-ok: neither pass nor fail
+    neutral: bool = False  # nothing compared but non-ok old refs / approved changes
+    n_changed: int = 0  # tiles that differ on purpose (approved fix), not failures
 
     @property
     def n_fail(self) -> int:
@@ -144,10 +183,19 @@ def _count_notes(counts: dict[str, int], text: str) -> list[str]:
     return [f"{n} {text.format(k)}" for k, n in sorted(counts.items())]
 
 
-def run_case(case: RefCase, folder: Folder, skip_reason: str | None = None) -> Row:
+def run_case(
+    case: RefCase,
+    folder: Folder,
+    skip_reason: str | None = None,
+    changed: Changed | None = None,
+    changed_errors: Collection[tuple[str, str]] = (),
+) -> Row:
     """Compare ``case`` on its tiles. A case the capture did not run (or that
     the caller marks with ``skip_reason``, e.g. "slide case") gets a row with
-    the reason and no comparison."""
+    the reason and no comparison. ``changed`` maps (dir, variant) to the step
+    ids that changed it on purpose; ``changed_errors`` lists those whose new
+    output is an error."""
+    steps = (changed or {}).get((case.dir, case.variant))
     row = Row(case.dir, case.variant)
     reason = skip_reason or not_compared(case)
     if reason is not None:
@@ -170,14 +218,20 @@ def run_case(case: RefCase, folder: Folder, skip_reason: str | None = None) -> R
         if found[0].status != OK:
             no_ref[found[0].status] = no_ref.get(found[0].status, 0) + 1
             continue  # the old code had no output: nothing to compare
+        stage = "load"
         try:
             fit = folder.tile(folder.fit_id) if fit is None else fit
             tile = fit if tile_id == folder.fit_id else folder.tile(tile_id)
             name = FIT_NAME if mode == "fit" else tile_id
             imgs = {FIT_NAME: fit, tile_id: tile}
+            stage = "call"
             new = case.call(images_for(case, imgs), name)
+            stage = "load"
             leaves = compare.diffs(new, npz.load(found[1]), case.policy)
         except Exception as e:  # type name only: messages may hold paths
+            if stage == "call" and steps and (case.dir, case.variant) in changed_errors:
+                row.n_changed += 1  # approved: the new code raises on purpose
+                continue
             raised[type(e).__name__] = raised.get(type(e).__name__, 0) + 1
             row.failing.append(tile_id)
             continue
@@ -188,16 +242,22 @@ def run_case(case: RefCase, folder: Folder, skip_reason: str | None = None) -> R
                 row.max_abs = max(row.max_abs, d.max_abs)
         if all(d.ok for d in leaves):
             row.n_pass += 1
+        elif steps and all(d.ok or not d.problem for d in leaves):
+            row.n_changed += 1  # value differences only; structure must not change
         else:
             row.failing.append(tile_id)
-    if not row.n_pass and not row.failing and no_ref:
-        row.neutral = True  # no tile compared only because no old output exists
+    if not row.n_pass and not row.failing and (no_ref or row.n_changed):
+        row.neutral = True  # nothing compared except non-ok refs / approved changes
+    if row.neutral and not row.n_changed:
         if len(no_ref) == 1:
             row.notes.append(f"0 compared: all old refs {next(iter(no_ref))}")
         else:
             row.notes.append(f"0 compared: old refs {_join(no_ref)}")
     else:
         row.notes += _count_notes(no_ref, "no ref ({})")
+    if row.n_changed and steps:
+        ids = ", ".join(sorted(steps))
+        row.notes.append(f"changed on purpose ({ids}): {row.n_changed} tiles")
     if missing:
         row.notes.append(f"{missing} missing from reports")
     row.notes += _count_notes(raised, "raised: {}")

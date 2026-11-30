@@ -166,6 +166,133 @@ def test_non_ok_plus_missing_fails(tmp_path: Path) -> None:
     assert "1 missing from reports" in row.notes
 
 
+REG = {(DIR, "default"): ["S13b"]}
+
+
+def test_registered_difference_is_changed_on_purpose(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path, off=TILES))
+    row = real.run_case(case(), folder, changed=REG)
+    assert (row.n_pass, row.n_fail, row.n_changed, row.max_abs) == (0, 0, 3, 1.0)
+    assert row.neutral and row.ok
+    assert row.notes == ["changed on purpose (S13b): 3 tiles"]
+    assert "changed on purpose (S13b)" in real.table([row])[1]
+
+
+def test_unregistered_difference_still_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path, off=TILES))
+    row = real.run_case(case(variant="other"), folder, changed=REG)
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+    assert not any("on purpose" in n for n in row.notes)
+
+
+def test_registered_but_identical_passes(tmp_path: Path) -> None:
+    row = real.run_case(case(), real.Folder(build(tmp_path)), changed=REG)
+    assert (row.n_pass, row.n_changed, row.neutral, row.notes) == (3, 0, False, [])
+
+
+def test_registered_some_tiles_differ_is_ok_with_note(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path, off=("t0002",)))
+    row = real.run_case(case(), folder, changed={(DIR, "default"): ["S46", "S13b"]})
+    assert (row.n_pass, row.n_changed, row.n_fail) == (2, 1, 0)
+    assert row.ok and not row.neutral
+    assert row.notes == ["changed on purpose (S13b, S46): 1 tiles"]
+
+
+def raiser(im: Any, name: str) -> Any:
+    raise ValueError(f"{SECRET} boom")
+
+
+def test_registered_expect_error_and_raises_is_changed(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(raiser), folder, changed=REG, changed_errors={(DIR, "default")}
+    )
+    assert (row.n_changed, row.n_fail, row.neutral) == (3, 0, True)
+    assert row.notes == ["changed on purpose (S13b): 3 tiles"]
+
+
+def test_registered_without_error_status_and_raises_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(case(raiser), folder, changed=REG)
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+    assert row.notes == ["3 raised: ValueError"]
+
+
+def test_registered_missing_tile_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(variant="absent"), folder, changed={(DIR, "absent"): ["S1"]}
+    )
+    assert row.n_fail == 3 and not row.ok and "3 missing from reports" in row.notes
+
+
+def test_committed_registry_maps_updates_only() -> None:
+    changed = real.load_changed()
+    assert changed[("he_preprocessing.filter.filter.mask_percent", "default")] == [
+        "S13b"
+    ]
+    assert changed[("he_preprocessing.utils.image.rgb2hsd", "uint8_hwc")] == ["S12b"]
+    # S12 and S14 only ``add``ed: neutral already, so not "changed on purpose"
+    assert not any(
+        d.startswith("he_preprocessing.utils.image.rgb2hsd") and v != "uint8_hwc"
+        for d, v in changed
+    )
+    assert not any("mask_rgb" in d for d, _ in changed)
+    assert all(isinstance(v, list) and v for v in changed.values())
+
+
+def test_registered_structural_change_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    # stored refs are uint8 arrays; the new output has another dtype
+    row = real.run_case(
+        case(lambda im, n: add(im[n]).astype(np.float32)), folder, changed=REG
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+    assert not any("on purpose" in n for n in row.notes)
+
+
+def test_registered_broken_reference_fails_even_with_error_status(
+    tmp_path: Path,
+) -> None:
+    root = build(tmp_path)
+    for f in (root / "outputs").glob("batch_*/" + DIR + "/*__default.npz"):
+        f.write_bytes(b"not an npz")
+    row = real.run_case(
+        case(), real.Folder(root), changed=REG, changed_errors={(DIR, "default")}
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+
+
+def write_registry(path: Path) -> Path:
+    def key(k: str, status: str) -> dict[str, Any]:
+        return {"key": k, "status": status}
+
+    updates = [
+        {"step": "S1", "action": "update", "keys": [
+            key("d.a/x__v", "error"), key("d.b/x__v", "ok"), key("d.c/x__v", "error")]},
+        {"step": "S2", "action": "update", "keys": [key("d.c/x__v", "ok")]},
+        {"step": "S3", "action": "add", "keys": [key("d.e/x__v", "error")]},
+    ]  # fmt: skip
+    path.write_text(f"UPDATES = {updates!r}\n")
+    return path
+
+
+def test_load_changed_errors(tmp_path: Path) -> None:
+    reg = write_registry(tmp_path / "r.py")
+    # d.c: error first, later ok -> latest wins; d.e is an add -> ignored
+    assert real.load_changed_errors(reg) == {("d.a", "v")}
+    assert real.load_changed_errors() == set()  # committed registry: none yet
+
+
+def test_load_changed_on_small_registry(tmp_path: Path) -> None:
+    reg = write_registry(tmp_path / "r.py")
+    assert real.load_changed(reg) == {
+        ("d.a", "v"): ["S1"],
+        ("d.b", "v"): ["S1"],
+        ("d.c", "v"): ["S1", "S2"],
+    }  # the add entry (d.e) is not counted
+
+
 def test_other_variant_of_function_is_compared(tmp_path: Path) -> None:
     c = RefCase("singleprocess_apply_function", "other", inputs.ALL, lambda im, n: 0)
     assert real.tile_mode(c) == "every"
@@ -292,6 +419,22 @@ def test_real_run_on_fake_folder_prints_no_path(tmp_path: Path) -> None:
         and line.split("|")[2].strip().isdigit() and int(line.split("|")[2]) > 0
     ]  # fmt: skip
     assert compared, out  # at least one case really compared
+    assert str(tmp_path) not in out and SECRET not in out
+
+
+def test_real_run_shows_changed_on_purpose_row_without_path(tmp_path: Path) -> None:
+    root = build(tmp_path)
+    add_registered_cases(root)
+    target = "he_preprocessing.filter.filter.mask_percent"
+    n = 0
+    for f in (root / "outputs").glob(f"batch_*/{target}/*__default.npz"):
+        npz.save(float(npz.load(f)) + 1.0, f)  # same type, other value
+        n += 1
+    assert n  # the registered case is in the fake folder
+    r = run_pytest({real.REAL_ENV: str(root)})
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, r.stdout
+    assert "changed on purpose (S13b)" in out
     assert str(tmp_path) not in out and SECRET not in out
 
 
