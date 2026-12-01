@@ -276,9 +276,5 @@ SYNTHETIC = [
         "default",
         inputs.HEAVY,
         lambda i, n: color.rgb_to_hues(i[n]),
-        no_reference={
-            name: "old code raises AttributeError (builtin `filter`); fixed in S21"
-            for name in inputs.HEAVY
-        },
     ),
 ]

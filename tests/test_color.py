@@ -266,7 +266,32 @@ def test_filter_rgb_to_hsd_tile_equals_rgb2hsd():
     assert np.array_equal(color.filter_rgb_to_hsd(tile), color.rgb2hsd(tile))
 
 
-def test_rgb_to_hues_raises_until_s21():
-    # Documents the old bug: `filter` is the builtin here. S21 fixes it.
-    with pytest.raises(AttributeError):
-        color.rgb_to_hues(_stage_input("filter_rgb_to_hsv"))
+def test_rgb_to_hues_pure_colours():
+    pixels = [
+        (255, 0, 0),
+        (255, 255, 0),
+        (0, 255, 0),
+        (0, 255, 255),
+        (0, 0, 255),
+        (255, 0, 255),
+    ]
+    rgb = np.array([pixels, pixels[::-1]], dtype=np.uint8)
+    hues = color.rgb_to_hues(rgb)
+    assert hues.shape == rgb.shape[:2]
+    assert np.issubdtype(hues.dtype, np.integer)
+    expected = [0, 60, 120, 180, 240, 300]
+    assert hues.tolist() == [expected, expected[::-1]]
+
+
+def test_rgb_to_hues_equals_hsv_filters():
+    tile = _stage_input("filter_rgb_to_hsv")
+    expected = color.filter_hsv_to_h(color.filter_rgb_to_hsv(tile))
+    assert np.array_equal(color.rgb_to_hues(tile), expected)
+
+
+def test_rgb_to_hues_leaves_input_unchanged():
+    tile = _stage_input("filter_rgb_to_hsv")
+    tile.setflags(write=False)
+    before = tile.copy()
+    color.rgb_to_hues(tile)
+    assert np.array_equal(tile, before)

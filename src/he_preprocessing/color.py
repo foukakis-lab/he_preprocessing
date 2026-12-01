@@ -637,17 +637,15 @@ def filter_hed_to_eosin(
 
 def rgb_to_hues(rgb: np.ndarray) -> np.ndarray:
     """
-    Convert RGB NumPy array to 1-dimensional array of hue values (HSV H values
-    in degrees).
+    Convert an RGB NumPy array to a 2-dimensional array of hue values (HSV H
+    values in degrees).
 
     Args:
       rgb: RGB image as a NumPy array
 
     Returns:
-      1-dimensional array of hue values in degrees
+      2-dimensional (H, W) integer array of hue values in degrees (0-359;
+      the HSV hue in [0, 1) times 360, truncated to int)
     """
-    # Moved unchanged: `filter` is the Python builtin here (as in the old
-    # module), so this raises AttributeError. S21 fixes it.
-    hsv = filter.filter_rgb_to_hsv(rgb, debug=False)  # type: ignore[attr-defined]
-    h = filter.filter_hsv_to_h(hsv, debug=False)  # type: ignore[attr-defined]
-    return h  # type: ignore[no-any-return]
+    hsv = filter_rgb_to_hsv(rgb, debug=False)
+    return filter_hsv_to_h(hsv, debug=False)
