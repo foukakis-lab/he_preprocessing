@@ -226,7 +226,7 @@ def is_blurry(
     # ddepth = CV_16S to avoid overflow
     # kernel_size: The kernel size of the Sobel operator to be applied internally.
     _blurry_var = None
-    laplacian = cv2.Laplacian(gray, ddepth=cv2.CV_64F, ksize=1)
+    laplacian: Any = cv2.Laplacian(gray, ddepth=cv2.CV_64F, ksize=1)
 
     if masked:
         mask = ~get_tissue_mask(np_img, method="od")
