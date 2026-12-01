@@ -293,8 +293,9 @@ def filter_histogram_equalization(
       debug: Show debug info if True.
 
     Returns:
-       NumPy array (float or uint8) with contrast enhanced by histogram
-       equalization.
+       NumPy array with contrast enhanced by histogram equalization:
+       float64 in [0, 1] if output_type is "float" (whatever the input dtype),
+       otherwise uint8 (the float result multiplied once by 255).
     """
     if debug:
         start = time.perf_counter()
@@ -303,8 +304,6 @@ def filter_histogram_equalization(
     if np_img.dtype == "uint8" and nbins != 256:
         np_img = np_img / 255
     hist_equ = sk_exposure.equalize_hist(np_img, nbins=nbins)
-    if np_img.dtype == "uint8":
-        hist_equ = (hist_equ * 255).astype("uint8")
     if output_type != "float":
         hist_equ = (hist_equ * 255).astype("uint8")
     if debug:

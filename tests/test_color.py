@@ -144,3 +144,54 @@ def test_filter_debug_logs_once(func, caplog):
     assert records[0].levelname == "DEBUG"
     assert records[0].getMessage().startswith(_DEBUG_LABELS[func.__name__] + ": ")
     assert np.array_equal(plain, logged)
+
+
+def _gray_img():
+    return np.random.default_rng(6).integers(0, 256, (30, 30), dtype=np.uint8)
+
+
+def test_hist_equalization_uint8_output_multiplied_once():
+    from skimage import exposure
+
+    img = _gray_img()
+    out = color.filter_histogram_equalization(img)
+    assert out.dtype == np.uint8
+    expected = (exposure.equalize_hist(img, nbins=256) * 255).astype("uint8")
+    assert np.array_equal(out, expected)
+
+
+def test_hist_equalization_uint8_input_float_output():
+    from skimage import exposure
+
+    img = _gray_img()
+    out = color.filter_histogram_equalization(img, output_type="float")
+    assert out.dtype == np.float64
+    assert out.min() >= 0.0 and out.max() <= 1.0
+    assert np.array_equal(out, exposure.equalize_hist(img, nbins=256))
+
+
+def test_hist_equalization_output_dtype_follows_output_type_not_input():
+    from skimage import exposure
+
+    img = _gray_img()
+    as_float = img / 255
+    u8 = color.filter_histogram_equalization(as_float)
+    fl = color.filter_histogram_equalization(as_float, output_type="float")
+    assert u8.dtype == np.uint8
+    assert fl.dtype == np.float64
+    assert np.array_equal(fl, exposure.equalize_hist(as_float, nbins=256))
+    assert np.array_equal(u8, (fl * 255).astype("uint8"))
+    # skimage bins uint8 and float input differently, so values are close
+    # (not identical) to the uint8-input result.
+    u8_in = color.filter_histogram_equalization(img, output_type="float")
+    assert np.allclose(fl, u8_in, atol=0.01)
+
+
+def test_hist_equalization_nbins64_uint8_divided_by_255_first():
+    from skimage import exposure
+
+    img = _gray_img()
+    out = color.filter_histogram_equalization(img, nbins=64)
+    expected = (exposure.equalize_hist(img / 255, nbins=64) * 255).astype("uint8")
+    assert out.dtype == np.uint8
+    assert np.array_equal(out, expected)
