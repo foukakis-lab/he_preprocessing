@@ -30,7 +30,8 @@ def filter_green_channel(
       avoid_overmask: If True, avoid masking above the overmask_thresh percentage.
       overmask_thresh: If avoid_overmask is True, avoid masking above this
         threshold percentage value.
-      output_type: Type of array to return (bool, float, or uint8).
+      output_type: Type of array to return (bool, float, or uint8). The overmask
+        retry returns a bool mask, and output_type is applied once at the end.
       debug: Show debug info if True.
     Returns:
       NumPy array representing a mask where pixels above a particular green channel
@@ -58,7 +59,7 @@ def filter_green_channel(
                 new_green_thresh,
             )
         gr_ch_mask = filter_green_channel(
-            np_img, new_green_thresh, avoid_overmask, overmask_thresh, output_type
+            np_img, new_green_thresh, avoid_overmask, overmask_thresh, "bool"
         )
     np_img = gr_ch_mask
 

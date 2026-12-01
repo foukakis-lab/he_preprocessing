@@ -203,3 +203,25 @@ def test_filter_green_channel_overmask_debug_message(caplog):
     with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.color"):
         masks.filter_green_channel(img, debug=True)
     assert any("overmask threshold" in r.getMessage() for r in caplog.records)
+
+
+def _recursing_near_white_tile():
+    img = np.full((10, 10, 3), 230, np.uint8)
+    img[..., 1] = 245  # masked out until the third retry (thresh 249)
+    img[:1, :5, 1] = 100  # 5 darker pixels kept: first pass masks 95 %
+    return img
+
+
+def test_filter_green_channel_output_converted_once():
+    img = _recursing_near_white_tile()
+    as_bool = masks.filter_green_channel(img)
+    # the overmask retry ran: the first pass alone would give a different mask
+    assert not np.array_equal(
+        as_bool, masks.filter_green_channel(img, avoid_overmask=False)
+    )
+    as_uint8 = masks.filter_green_channel(img, output_type="uint8")
+    as_float = masks.filter_green_channel(img, output_type="float")
+    assert as_bool.dtype == bool
+    assert set(np.unique(as_uint8)) <= {0, 255}
+    assert np.array_equal(as_uint8, as_bool.astype(np.uint8) * 255)
+    assert np.array_equal(as_float, as_bool.astype(float))

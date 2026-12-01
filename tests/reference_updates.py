@@ -1638,4 +1638,22 @@ UPDATES: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "step": "S22b",
+        "action": "update",
+        "run": "synthetic",
+        "reason": "S22b fix: filter_green_channel overmask retry returns bool, output_type applied once (uint8 255*255 wrapped to 1 at odd recursion depth)",
+        "keys": [
+            {
+                "key": "he_preprocessing.filter.filter.filter_green_channel/near_white__uint8",
+                "old_status": "ok",
+                "status": "ok",
+                "hash": "b6c741c8d722c56fb2af4ec1a679431a0d54f1f9bb06f2e90526dce46113db3d",
+                "error": None,
+                "max_abs_diff": 254.0,
+                "share_differing": 0.667633056640625,
+                "problems": [],
+            },
+        ],
+    },
 ]
