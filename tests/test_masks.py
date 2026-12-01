@@ -107,3 +107,99 @@ def test_mask_percent_does_not_modify_input():
     masks.mask_percent(img)
     assert np.array_equal(img, before)
     assert img.dtype == np.uint8
+
+
+# --- colour mask filters (S22) ---
+
+
+def _px(*pixels):
+    return np.array([pixels], dtype=np.uint8)  # shape (1, n, 3)
+
+
+def test_filter_grays_tolerance_edge():
+    # True = keep. Differences of 15 are gray (masked out), 16 are not.
+    img = _px((100, 115, 100), (100, 116, 100), (100, 100, 100), (0, 15, 30))
+    out = masks.filter_grays(img)
+    assert out.tolist() == [[False, True, False, True]]
+
+
+def test_filter_grays_pair_difference_matters():
+    # r-g and g-b within tolerance, r-b is 20 -> not gray.
+    assert masks.filter_grays(_px((100, 110, 120))).tolist() == [[True]]
+    # all pair differences within tolerance -> gray.
+    assert masks.filter_grays(_px((100, 107, 114))).tolist() == [[False]]
+
+
+def test_filter_grays_custom_tolerance():
+    img = _px((100, 120, 100), (100, 130, 100))
+    assert masks.filter_grays(img, tolerance=20).tolist() == [[False, True]]
+    assert masks.filter_grays(img, tolerance=30).tolist() == [[False, False]]
+    assert masks.filter_grays(img, tolerance=0).tolist() == [[True, True]]
+
+
+def test_filter_grays_uint8_difference_does_not_wrap():
+    # 10 - 250 would wrap to 16 in uint8 (<= 15 would wrongly call it gray).
+    out = masks.filter_grays(_px((10, 250, 10)))
+    assert out.tolist() == [[True]]
+
+
+def test_filter_grays_output_types_and_shape():
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 256, (5, 7, 3), dtype=np.uint8)
+    b = masks.filter_grays(img)
+    f = masks.filter_grays(img, output_type="float")
+    u = masks.filter_grays(img, output_type="uint8")
+    assert b.shape == f.shape == u.shape == (5, 7)
+    assert b.dtype == bool and f.dtype == np.float64 and u.dtype == np.uint8
+    assert np.array_equal(f, b.astype(float))
+    assert np.array_equal(u, b.astype(np.uint8) * 255)
+
+
+def test_filter_grays_float_input():
+    img = np.array([[[100.0, 115.0, 100.0], [100.0, 116.0, 100.0]]])
+    assert masks.filter_grays(img).tolist() == [[False, True]]
+
+
+_COLOR_CALLS = {
+    "Filter Green Channel": lambda img, **kw: masks.filter_green_channel(img, **kw),
+    "Filter Red": lambda img, **kw: masks.filter_red(img, 150, 80, 90, **kw),
+    "Filter Green": lambda img, **kw: masks.filter_green(img, 150, 160, 140, **kw),
+    "Filter Blue": lambda img, **kw: masks.filter_blue(img, 60, 120, 190, **kw),
+    "Filter Grays": lambda img, **kw: masks.filter_grays(img, **kw),
+}
+
+
+@pytest.fixture
+def color_img():
+    rng = np.random.default_rng(2)
+    return _readonly(rng.integers(0, 256, (8, 8, 3), dtype=np.uint8))
+
+
+@pytest.mark.parametrize("label", list(_COLOR_CALLS))
+@pytest.mark.parametrize("output_type", ["bool", "float", "uint8"])
+def test_color_filters_do_not_modify_input(color_img, label, output_type):
+    before = color_img.copy()
+    out = _COLOR_CALLS[label](color_img, output_type=output_type)
+    assert np.array_equal(color_img, before)
+    assert out.shape == (8, 8)
+
+
+@pytest.mark.parametrize("label", list(_COLOR_CALLS))
+def test_color_filters_debug_logs_and_matches(color_img, label, caplog):
+    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.color"):
+        got = _COLOR_CALLS[label](color_img, debug=True)
+    assert any(
+        r.levelno == logging.DEBUG
+        and r.name == "he_preprocessing.masks.color"
+        and label in r.getMessage()
+        for r in caplog.records
+    )
+    assert np.array_equal(got, _COLOR_CALLS[label](color_img, debug=False))
+
+
+def test_filter_green_channel_overmask_debug_message(caplog):
+    img = np.full((4, 4, 3), 50, np.uint8)
+    img[..., 1] = 0  # green 0 -> 100 % masked -> overmask recursion
+    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.color"):
+        masks.filter_green_channel(img, debug=True)
+    assert any("overmask threshold" in r.getMessage() for r in caplog.records)

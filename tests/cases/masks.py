@@ -76,4 +76,81 @@ SYNTHETIC = [
         inputs.ALL,
         lambda images, name: masks.mask_percent(inputs.gray_mask(images[name])),
     ),
+    # colour mask filters (S22)
+    *[
+        RefCase(
+            _F + "filter_green_channel",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_green_channel(
+                images[name], output_type=ot
+            ),
+        )
+        for ot in ("bool", "float", "uint8")
+    ],
+    RefCase(
+        _F + "filter_green_channel",
+        "avoid_overmask0_bool",
+        inputs.ALL,
+        lambda images, name: masks.filter_green_channel(
+            images[name], avoid_overmask=False
+        ),
+    ),
+    RefCase(
+        _F + "filter_green_channel",
+        "g150_bool",
+        inputs.ALL,
+        lambda images, name: masks.filter_green_channel(images[name], green_thresh=150),
+    ),
+    *[
+        RefCase(
+            _F + "filter_red",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_red(
+                images[name],
+                red_lower_thresh=150,
+                green_upper_thresh=80,
+                blue_upper_thresh=90,
+                output_type=ot,
+            ),
+        )
+        for ot in ("bool", "float", "uint8")
+    ],
+    *[
+        RefCase(
+            _F + "filter_green",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_green(
+                images[name],
+                red_upper_thresh=150,
+                green_lower_thresh=160,
+                blue_lower_thresh=140,
+                output_type=ot,
+            ),
+        )
+        for ot in ("bool", "float", "uint8")
+    ],
+    *[
+        RefCase(
+            _F + "filter_blue",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_blue(
+                images[name],
+                red_upper_thresh=60,
+                green_upper_thresh=120,
+                blue_lower_thresh=190,
+                output_type=ot,
+            ),
+        )
+        for ot in ("bool", "float", "uint8")
+    ],
+    RefCase(
+        _F + "filter_grays",
+        "default",
+        inputs.HEAVY,
+        lambda images, name: masks.filter_grays(images[name]),
+    ),
 ]
