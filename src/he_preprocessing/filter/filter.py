@@ -35,6 +35,14 @@ from PIL import Image, ImageDraw
 from shapely import geometry
 from my_utils.chat import send_noti_to_telegram
 
+from he_preprocessing.color import (  # noqa: F401
+    filter_adaptive_equalization,
+    filter_contrast_stretch,
+    filter_histogram_equalization,
+    filter_invert,
+    filter_local_equalization,
+    filter_rgb_to_grayscale,
+)
 from he_preprocessing.constants import (
     CELL_COLORS,
     IMAGE_EXT,
@@ -53,156 +61,6 @@ from he_preprocessing.utils.image import (
     save_thumbnail,
 )
 from he_preprocessing.utils.timer import Timer
-
-
-def filter_rgb_to_grayscale(np_img, output_type="uint8", debug=False):
-    """
-    Convert an RGB NumPy array to a grayscale NumPy array.
-
-    Shape (h, w, c) to (h, w).
-
-    Args:
-      np_img: RGB Image as a NumPy array.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-
-    Returns:
-      Grayscale image as NumPy array with shape (h, w).
-    """
-    if debug:
-        t = Timer()
-    # # Another common RGB ratio possibility: [0.299, 0.587, 0.114]
-    # grayscale = np.dot(np_img[..., :3], [0.2125, 0.7154, 0.0721])
-    grayscale = ut_image.rgb2gray(np_img)
-    if output_type == "float":
-        grayscale = grayscale / 255.0
-    else:
-        pass
-    if debug:
-        np_info(grayscale, "Gray", t.elapsed(), debug=debug)
-    return grayscale
-
-
-def filter_invert(np_img, output_type="uint8", debug=False):
-    """
-    Invert image array (black->white, white->black)
-
-    Args:
-      np_img: RGB Image as a NumPy array.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-
-    Returns:
-      Inverted image.
-    """
-    if debug:
-        t = Timer()
-    inverted = ut_image.invert(np_img)
-    if output_type == "float":
-        inverted = (inverted / 255).astype("float")
-    else:
-        pass
-    if debug:
-        np_info(inverted, "Inverted", t.elapsed(), debug=(debug))
-    return inverted
-
-
-def filter_contrast_stretch(np_img, low=40, high=60, debug=False):
-    """
-    Filter image (gray or RGB) using contrast stretching to increase contrast in image based on the intensities in a specified range.
-    Args:
-      np_img: Image as a NumPy array (gray or RGB).
-      low: Range low value (0 to 255).
-      high: Range high value (0 to 255).
-      debug: Show debug info if True.
-    Returns:
-      Image as NumPy array with contrast enhanced.
-    """
-    if debug:
-        t = Timer()
-    contrast_stretch = ut_image.contrast_stretch(np_img, low, high)
-    if debug:
-        np_info(contrast_stretch, "Contrast Stretch", t.elapsed(), debug=(debug))
-    return contrast_stretch
-
-
-def filter_histogram_equalization(np_img, nbins=256, output_type="uint8", debug=False):
-    """
-    Filter image (gray or RGB) using histogram equalization to increase contrast in image.
-    Args:
-      np_img: Image as a NumPy array (gray or RGB).
-      nbins: Number of histogram bins.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-    Returns:
-       NumPy array (float or uint8) with contrast enhanced by histogram equalization.
-    """
-    if debug:
-        t = Timer()
-    # if uint8 type and nbins is specified, convert to float so that nbins can be a value besides 256
-    if np_img.dtype == "uint8" and nbins != 256:
-        np_img = np_img / 255
-    hist_equ = sk_exposure.equalize_hist(np_img, nbins=nbins)
-    if np_img.dtype == "uint8":
-        hist_equ = (hist_equ * 255).astype("uint8")
-    if output_type == "float":
-        pass
-    else:
-        hist_equ = (hist_equ * 255).astype("uint8")
-    if debug:
-        np_info(hist_equ, "Hist Equalization", t.elapsed(), debug=(debug))
-    return hist_equ
-
-
-def filter_adaptive_equalization(
-    np_img, nbins=256, clip_limit=0.01, output_type="uint8", debug=False
-):
-    """
-    Filter image (gray or RGB) using adaptive equalization to increase contrast in image, where contrast in local regions
-    is enhanced.
-    Args:
-      np_img: Image as a NumPy array (gray or RGB).
-      nbins: Number of histogram bins.
-      clip_limit: Clipping limit where higher value increases contrast.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-    Returns:
-       NumPy array (float or uint8) with contrast enhanced by adaptive equalization.
-    """
-    if debug:
-        t = Timer()
-    adapt_equ = sk_exposure.equalize_adapthist(
-        np_img, nbins=nbins, clip_limit=clip_limit
-    )
-    if output_type == "float":
-        pass
-    else:
-        adapt_equ = (adapt_equ * 255).astype("uint8")
-    if debug:
-        np_info(adapt_equ, "Adapt Equalization", t.elapsed(), debug=(debug))
-    return adapt_equ
-
-
-def filter_local_equalization(np_img, disk_size=50, debug=False):
-    """
-    Filter image (gray) using local equalization, which uses local histograms based on the disk structuring element.
-    Args:
-      np_img: Image as a NumPy array.
-      disk_size: Radius of the disk structuring element used for the local histograms
-      debug: Show debug info if True.
-    Returns:
-      NumPy array with contrast enhanced using local equalization.
-    """
-    if debug:
-        t = Timer()
-    if np_img.shape[-1] == 3:
-        np_img = ut_image.rgb2gray(np_img)
-    local_equ = sk_filters.rank.equalize(
-        np_img, footprint=sk_morphology.disk(disk_size)
-    )
-    if debug:
-        np_info(local_equ, "Local Equalization", t.elapsed(), debug=(debug))
-    return local_equ
 
 
 def filter_rgb_to_hed(np_img, output_type="uint8", debug=False):

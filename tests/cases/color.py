@@ -1,11 +1,14 @@
 """Reference cases for he_preprocessing.color."""
 
+import warnings
+
 from reftools import inputs
 from reftools.cases import RefCase
 
 from he_preprocessing import color
 
 _I = "he_preprocessing.utils.image."
+_F = "he_preprocessing.filter.filter."
 
 
 def _hed2rgb(images, name):
@@ -27,6 +30,17 @@ def _hsv2rgb(images, name):
 
 def _od2rgb(images, name):
     return color.od2rgb(color.rgb2od(images[name]))
+
+
+def _hist_equ(**kwargs):
+    # skimage warns that an RGB image is histogrammed as one flattened channel;
+    # that is the behaviour being reproduced.
+    def call(images, name):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", "This might be a color image")
+            return color.filter_histogram_equalization(images[name], **kwargs)
+
+    return call
 
 
 SYNTHETIC = [
@@ -65,5 +79,71 @@ SYNTHETIC = [
         "low10_high200",
         inputs.HEAVY,
         lambda i, n: color.contrast_stretch(i[n], low=10, high=200),
+    ),
+    RefCase(
+        _F + "filter_rgb_to_grayscale",
+        "uint8",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_grayscale(i[n], output_type="uint8"),
+    ),
+    RefCase(
+        _F + "filter_rgb_to_grayscale",
+        "float",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_grayscale(i[n], output_type="float"),
+    ),
+    RefCase(
+        _F + "filter_invert",
+        "uint8",
+        inputs.HEAVY,
+        lambda i, n: color.filter_invert(i[n], output_type="uint8"),
+    ),
+    RefCase(
+        _F + "filter_invert",
+        "float",
+        inputs.HEAVY,
+        lambda i, n: color.filter_invert(i[n], output_type="float"),
+    ),
+    RefCase(
+        _F + "filter_contrast_stretch",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: color.filter_contrast_stretch(i[n]),
+    ),
+    RefCase(
+        _F + "filter_histogram_equalization",
+        "uint8",
+        inputs.HEAVY,
+        _hist_equ(output_type="uint8"),
+    ),
+    RefCase(
+        _F + "filter_histogram_equalization",
+        "float",
+        inputs.HEAVY,
+        _hist_equ(output_type="float"),
+    ),
+    RefCase(
+        _F + "filter_histogram_equalization",
+        "nbins64_uint8",
+        inputs.HEAVY,
+        _hist_equ(nbins=64),
+    ),
+    RefCase(
+        _F + "filter_adaptive_equalization",
+        "uint8",
+        inputs.HEAVY,
+        lambda i, n: color.filter_adaptive_equalization(i[n], output_type="uint8"),
+    ),
+    RefCase(
+        _F + "filter_adaptive_equalization",
+        "float",
+        inputs.HEAVY,
+        lambda i, n: color.filter_adaptive_equalization(i[n], output_type="float"),
+    ),
+    RefCase(
+        _F + "filter_local_equalization",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: color.filter_local_equalization(i[n]),
     ),
 ]

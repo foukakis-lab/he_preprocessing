@@ -96,3 +96,51 @@ def test_rgb2hsd_does_not_write_uint8_input():
     out = color.rgb2hsd(ro)
     assert np.array_equal(ro, img)
     assert np.isfinite(out).all()
+
+
+_FILTERS = [
+    color.filter_rgb_to_grayscale,
+    color.filter_invert,
+    color.filter_contrast_stretch,
+    color.filter_histogram_equalization,
+    color.filter_adaptive_equalization,
+    color.filter_local_equalization,
+]
+
+
+_DEBUG_LABELS = {
+    "filter_rgb_to_grayscale": "Gray",
+    "filter_invert": "Inverted",
+    "filter_contrast_stretch": "Contrast Stretch",
+    "filter_histogram_equalization": "Hist Equalization",
+    "filter_adaptive_equalization": "Adapt Equalization",
+    "filter_local_equalization": "Local Equalization",
+}
+
+
+def _filter_img():
+    return np.random.default_rng(5).integers(0, 256, (40, 40, 3), dtype=np.uint8)
+
+
+@pytest.mark.filterwarnings("ignore:This might be a color image")
+@pytest.mark.parametrize("func", _FILTERS, ids=lambda f: f.__name__)
+def test_filter_does_not_write_input(func):
+    img = _filter_img()
+    ro = _readonly(img)
+    func(ro)
+    assert np.array_equal(ro, img)
+
+
+@pytest.mark.filterwarnings("ignore:This might be a color image")
+@pytest.mark.parametrize("func", _FILTERS, ids=lambda f: f.__name__)
+def test_filter_debug_logs_once(func, caplog):
+    img = _filter_img()
+    with caplog.at_level("DEBUG", logger="he_preprocessing.color"):
+        plain = func(img)
+        assert not caplog.records
+        logged = func(img, debug=True)
+    records = [r for r in caplog.records if r.name == "he_preprocessing.color"]
+    assert len(records) == 1
+    assert records[0].levelname == "DEBUG"
+    assert records[0].getMessage().startswith(_DEBUG_LABELS[func.__name__] + ": ")
+    assert np.array_equal(plain, logged)
