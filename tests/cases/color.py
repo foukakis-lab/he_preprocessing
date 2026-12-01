@@ -32,6 +32,31 @@ def _od2rgb(images, name):
     return color.od2rgb(color.rgb2od(images[name]))
 
 
+def _rgb_to_hsd_batch(images, name):
+    return color.filter_rgb_to_hsd(images[name][None].astype("float64") / 255.0)
+
+
+def _filter_hsd_to_rgb(images, name):
+    hsd = color.filter_rgb_to_hsd(images[name][None].astype("float64") / 255.0)
+    return color.filter_hsd_to_rgb(hsd[0])
+
+
+def _hsv_channel(func, **kwargs):
+    def call(images, name):
+        hsv = color.filter_rgb_to_hsv(images[name])
+        return getattr(color, func)(hsv, **kwargs)
+
+    return call
+
+
+def _hed_channel(func, output_type):
+    def call(images, name):
+        hed = color.rgb2hed(images[name])
+        return getattr(color, func)(hed, output_type=output_type)
+
+    return call
+
+
 def _hist_equ(**kwargs):
     # skimage warns that an RGB image is histogrammed as one flattened channel;
     # that is the behaviour being reproduced.
@@ -145,5 +170,115 @@ SYNTHETIC = [
         "default",
         inputs.HEAVY,
         lambda i, n: color.filter_local_equalization(i[n]),
+    ),
+    RefCase(
+        _F + "filter_rgb_to_hed",
+        "uint8",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_hed(i[n], output_type="uint8"),
+    ),
+    RefCase(
+        _F + "filter_rgb_to_hed",
+        "float",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_hed(i[n], output_type="float"),
+    ),
+    # Old code raised (AxisError) on an HWC tile; the S12 fix makes it run, so
+    # its 10 keys fail until the controller runs `refs.py add`.
+    RefCase(
+        _F + "filter_rgb_to_hsd",
+        "uint8_hwc",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_hsd(i[n]),
+    ),
+    RefCase("filter_rgb_to_hsd_batch", "float_nhwc", inputs.HEAVY, _rgb_to_hsd_batch),
+    RefCase("filter_hsd_to_rgb", "default", inputs.HEAVY, _filter_hsd_to_rgb),
+    RefCase(
+        _F + "filter_rgb_to_hsv",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: color.filter_rgb_to_hsv(i[n]),
+    ),
+    RefCase(
+        "filter_hsv_to_h",
+        "flatten0_int",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_h", flatten=False, output_type="int"),
+    ),
+    RefCase(
+        "filter_hsv_to_h",
+        "flatten0_float",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_h", flatten=False, output_type="float"),
+    ),
+    RefCase(
+        "filter_hsv_to_h",
+        "flatten1_int",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_h", flatten=True, output_type="int"),
+    ),
+    RefCase(
+        "filter_hsv_to_h",
+        "flatten1_float",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_h", flatten=True, output_type="float"),
+    ),
+    RefCase(
+        "filter_hsv_to_s",
+        "flatten0",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_s", flatten=False),
+    ),
+    RefCase(
+        "filter_hsv_to_s",
+        "flatten1",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_s", flatten=True),
+    ),
+    RefCase(
+        "filter_hsv_to_v",
+        "flatten0",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_v", flatten=False),
+    ),
+    RefCase(
+        "filter_hsv_to_v",
+        "flatten1",
+        inputs.HEAVY,
+        _hsv_channel("filter_hsv_to_v", flatten=True),
+    ),
+    RefCase(
+        "filter_hed_to_hematoxylin",
+        "uint8",
+        inputs.HEAVY,
+        _hed_channel("filter_hed_to_hematoxylin", "uint8"),
+    ),
+    RefCase(
+        "filter_hed_to_hematoxylin",
+        "float",
+        inputs.HEAVY,
+        _hed_channel("filter_hed_to_hematoxylin", "float"),
+    ),
+    RefCase(
+        "filter_hed_to_eosin",
+        "uint8",
+        inputs.HEAVY,
+        _hed_channel("filter_hed_to_eosin", "uint8"),
+    ),
+    RefCase(
+        "filter_hed_to_eosin",
+        "float",
+        inputs.HEAVY,
+        _hed_channel("filter_hed_to_eosin", "float"),
+    ),
+    RefCase(
+        _I + "rgb_to_hues",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: color.rgb_to_hues(i[n]),
+        no_reference={
+            name: "old code raises AttributeError (builtin `filter`); fixed in S21"
+            for name in inputs.HEAVY
+        },
     ),
 ]

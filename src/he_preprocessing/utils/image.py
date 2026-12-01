@@ -45,6 +45,7 @@ from he_preprocessing.color import (  # noqa: F401
     rgb2hsd,
     rgb2hsv,
     rgb2od,
+    rgb_to_hues,
 )
 from he_preprocessing.constants import SCALE_FACTOR
 from he_preprocessing.imageops import (  # noqa: F401
@@ -180,21 +181,6 @@ def open_slide_np(slide_f, folder=None, downsample=32):
     if slide_img.shape[2] == 4:
         slide_img = slide_img[:, :, :-1]
     return slide_img, d_factor
-
-
-def rgb_to_hues(rgb):
-    """
-    Convert RGB NumPy array to 1-dimensional array of hue values (HSV H values in degrees).
-
-    Args:
-      rgb: RGB image as a NumPy array
-
-    Returns:
-      1-dimensional array of hue values in degrees
-    """
-    hsv = filter.filter_rgb_to_hsv(rgb, debug=False)
-    h = filter.filter_hsv_to_h(hsv, debug=False)
-    return h
 
 
 # Create Tile Generator

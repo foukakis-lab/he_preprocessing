@@ -38,10 +38,19 @@ from my_utils.chat import send_noti_to_telegram
 from he_preprocessing.color import (  # noqa: F401
     filter_adaptive_equalization,
     filter_contrast_stretch,
+    filter_hed_to_eosin,
+    filter_hed_to_hematoxylin,
     filter_histogram_equalization,
+    filter_hsd_to_rgb,
+    filter_hsv_to_h,
+    filter_hsv_to_s,
+    filter_hsv_to_v,
     filter_invert,
     filter_local_equalization,
     filter_rgb_to_grayscale,
+    filter_rgb_to_hed,
+    filter_rgb_to_hsd,
+    filter_rgb_to_hsv,
 )
 from he_preprocessing.constants import (
     CELL_COLORS,
@@ -61,196 +70,6 @@ from he_preprocessing.utils.image import (
     save_thumbnail,
 )
 from he_preprocessing.utils.timer import Timer
-
-
-def filter_rgb_to_hed(np_img, output_type="uint8", debug=False):
-    """
-    Filter RGB channels to HED (Hematoxylin - Eosin - Diaminobenzidine) channels.
-    Args:
-      np_img: RGB image as a NumPy array.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-    Returns:
-      NumPy array (float or uint8) with HED channels.
-    """
-    if debug:
-        t = Timer()
-    hed = ut_image.rgb2hed(np_img)
-    if output_type == "float":
-        hed = sk_exposure.rescale_intensity(hed, out_range=(0.0, 1.0))
-    else:
-        hed = (sk_exposure.rescale_intensity(hed, out_range=(0, 255))).astype("uint8")
-    if debug:
-        np_info(hed, "RGB to HED", t.elapsed(), debug=(debug))
-    return hed
-
-
-def filter_rgb_to_hsd(np_img, debug=False):
-    """
-    Filter RGB channels to HSD (Hue, Saturation, Density).
-    Ref:
-        der Laak et al. Hue-Saturation-Density (HSD) Model for StainRecognition in Digital Images FromTransmitted Light Microscopy
-    Args:
-      np_img: RGB image as a NumPy array.
-      debug: Show debug info if True.
-    Returns:
-      Image as NumPy array in HSD representation.
-    """
-    if debug:
-        t = Timer()
-    hsd = ut_image.rgb2hsd(np_img)
-    if debug:
-        np_info(hsd, "RGB to HSD", t.elapsed(), debug=(debug))
-    return hsd
-
-
-def filter_hsd_to_rgb(np_img, debug=False):
-    """
-    Filter HSD channels to RGB.
-    Ref:
-        der Laak et al. Hue-Saturation-Density (HSD) Model for StainRecognition in Digital Images FromTransmitted Light Microscopy
-    Args:
-      np_img: HSD image as a NumPy array.
-      debug: Show debug info if True.
-    Returns:
-      Image as NumPy array in RGB representation.
-    """
-    if debug:
-        t = Timer()
-    rgb = ut_image.hsd2rgb(np_img)
-    if debug:
-        np_info(rgb, "HSD to RGB", t.elapsed(), debug=(debug))
-    return rgb
-
-
-def filter_rgb_to_hsv(np_img, debug=False):
-    """
-    Filter RGB channels to HSV (Hue, Saturation, Value).
-    Args:
-      np_img: RGB image as a NumPy array.
-      debug: Show debug info if True.
-    Returns:
-      Image as NumPy array in HSV representation.
-    """
-    if debug:
-        t = Timer()
-    hsv = ut_image.rgb2hsv(np_img)
-    if debug:
-        np_info(hsv, "RGB to HSV", t.elapsed(), debug=(debug))
-    return hsv
-
-
-def filter_hsv_to_h(hsv, flatten=False, output_type="int", debug=False):
-    """
-    Obtain hue values from HSV NumPy array as a 1-dimensional array. If output as an int array, the original float values are multiplied by 360 for their degree equivalents for simplicity. For more information, see https://en.wikipedia.org/wiki/HSL_and_HSV
-    Args:
-      hsv: HSV image as a NumPy array.
-      flatten: Control whether hue channel is flattened.
-      output_type: Type of array to return (float or int).
-      display_np_info: If True, display NumPy array info and filter time.
-      debug: Show debug info if True.
-    Returns:
-      Hue values (float or int) as a 1-dimensional NumPy array.
-    """
-    if debug:
-        t = Timer()
-    h = hsv[:, :, 0]
-    if flatten:
-        h = h.flatten()
-    if output_type == "int":
-        h *= 360
-        h = h.astype("int")
-    if debug:
-        np_info(hsv, "HSV to H", t.elapsed(), debug=(debug))
-    return h
-
-
-def filter_hsv_to_s(hsv, flatten=False, debug=False):
-    """
-    Experimental HSV to S (saturation).
-    Args:
-      hsv:  HSV image as a NumPy array.
-      flatten: Control whether hue channel is flattened.
-      debug: Show debug info if True.
-    Returns:
-      Saturation values as a 1-dimensional NumPy array.
-    """
-    if debug:
-        t = Timer()
-    s = hsv[:, :, 1]
-    if flatten:
-        s = s.flatten()
-    if debug:
-        np_info(hsv, "HSV to S", t.elapsed(), debug=(debug))
-    return s
-
-
-def filter_hsv_to_v(hsv, flatten=False, debug=False):
-    """
-    Experimental HSV to V (value).
-    Args:
-      hsv:  HSV image as a NumPy array.
-      flatten: Control whether hue channel is flattened.
-      debug: Show debug info if True.
-    Returns:
-      Value values as a 1-dimensional NumPy array.
-    """
-    if debug:
-        t = Timer()
-    v = hsv[:, :, 2]
-    if flatten:
-        v = v.flatten()
-    if debug:
-        np_info(hsv, "HSV to S", t.elapsed(), debug=(debug))
-    return v
-
-
-def filter_hed_to_hematoxylin(np_img, output_type="uint8", debug=False):
-    """
-    Obtain Hematoxylin channel from HED NumPy array and rescale it (for example, to 0 to 255 for uint8) for increased
-    contrast.
-    Args:
-      np_img: HED image as a NumPy array.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-    Returns:
-      NumPy array for Hematoxylin channel.
-    """
-    if debug:
-        t = Timer()
-    hema = np_img[:, :, 0]
-    if output_type == "float":
-        hema = sk_exposure.rescale_intensity(hema, out_range=(0.0, 1.0))
-    else:
-        hema = (sk_exposure.rescale_intensity(hema, out_range=(0, 255))).astype("uint8")
-    if debug:
-        np_info(hema, "HED to Hematoxylin", t.elapsed(), debug=(debug))
-    return hema
-
-
-def filter_hed_to_eosin(np_img, output_type="uint8", debug=False):
-    """
-    Obtain Eosin channel from HED NumPy array and rescale it (for example, to 0 to 255 for uint8) for increased
-    contrast.
-    Args:
-      np_img: HED image as a NumPy array.
-      output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
-    Returns:
-      NumPy array for Eosin channel.
-    """
-    if debug:
-        t = Timer()
-    eosin = np_img[:, :, 1]
-    if output_type == "float":
-        eosin = sk_exposure.rescale_intensity(eosin, out_range=(0.0, 1.0))
-    else:
-        eosin = (sk_exposure.rescale_intensity(eosin, out_range=(0, 255))).astype(
-            "uint8"
-        )
-    if debug:
-        np_info(eosin, "HED to Eosin", t.elapsed(), debug=(debug))
-    return eosin
 
 
 def filter_kmeans_segmentation(np_img, compactness=10, n_segments=800, debug=False):

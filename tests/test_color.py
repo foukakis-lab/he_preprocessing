@@ -195,3 +195,78 @@ def test_hist_equalization_nbins64_uint8_divided_by_255_first():
     expected = (exposure.equalize_hist(img / 255, nbins=64) * 255).astype("uint8")
     assert out.dtype == np.uint8
     assert np.array_equal(out, expected)
+
+
+_STAGE_LABELS = {
+    "filter_rgb_to_hed": "RGB to HED",
+    "filter_rgb_to_hsd": "RGB to HSD",
+    "filter_hsd_to_rgb": "HSD to RGB",
+    "filter_rgb_to_hsv": "RGB to HSV",
+    "filter_hsv_to_h": "HSV to H",
+    "filter_hsv_to_s": "HSV to S",
+    "filter_hsv_to_v": "HSV to S",  # old label kept verbatim
+    "filter_hed_to_hematoxylin": "HED to Hematoxylin",
+    "filter_hed_to_eosin": "HED to Eosin",
+}
+
+
+def _stage_input(name):
+    rng = np.random.default_rng(7)
+    rgb = rng.integers(1, 256, (12, 14, 3), dtype=np.uint8)
+    if name in ("filter_rgb_to_hed", "filter_rgb_to_hsd", "filter_rgb_to_hsv"):
+        return rgb
+    if name == "filter_hsd_to_rgb":
+        return color.rgb2hsd(rgb)
+    if name.startswith("filter_hsv_to_"):
+        return color.rgb2hsv(rgb)
+    return color.rgb2hed(rgb)
+
+
+_STAGE_FILTERS = list(_STAGE_LABELS)
+
+
+@pytest.mark.parametrize("name", _STAGE_FILTERS)
+def test_stage_filter_does_not_write_input(name):
+    x = _stage_input(name)
+    ro = _readonly(x)
+    getattr(color, name)(ro)
+    assert np.array_equal(ro, x)
+
+
+@pytest.mark.parametrize("flatten", [False, True])
+@pytest.mark.parametrize("output_type", ["int", "float"])
+def test_hsv_to_h_does_not_write_input(flatten, output_type):
+    hsv = _stage_input("filter_hsv_to_h")
+    ro = _readonly(hsv)
+    out = color.filter_hsv_to_h(ro, flatten=flatten, output_type=output_type)
+    assert np.array_equal(ro, hsv)
+    if output_type == "int":
+        assert np.array_equal(
+            out, (hsv[:, :, 0] * 360).astype("int").reshape(out.shape)
+        )
+
+
+@pytest.mark.parametrize("name", _STAGE_FILTERS)
+def test_stage_filter_debug_logs_once(name, caplog):
+    x = _stage_input(name)
+    func = getattr(color, name)
+    with caplog.at_level("DEBUG", logger="he_preprocessing.color"):
+        plain = func(x)
+        assert not caplog.records
+        logged = func(x, debug=True)
+    records = [r for r in caplog.records if r.name == "he_preprocessing.color"]
+    assert len(records) == 1
+    assert records[0].levelname == "DEBUG"
+    assert _STAGE_LABELS[name] in records[0].getMessage()
+    assert np.array_equal(plain, logged)
+
+
+def test_filter_rgb_to_hsd_tile_equals_rgb2hsd():
+    tile = np.random.default_rng(8).integers(0, 256, (6, 9, 3), dtype=np.uint8)
+    assert np.array_equal(color.filter_rgb_to_hsd(tile), color.rgb2hsd(tile))
+
+
+def test_rgb_to_hues_raises_until_s21():
+    # Documents the old bug: `filter` is the builtin here. S21 fixes it.
+    with pytest.raises(AttributeError):
+        color.rgb_to_hues(_stage_input("filter_rgb_to_hsv"))

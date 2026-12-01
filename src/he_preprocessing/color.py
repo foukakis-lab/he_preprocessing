@@ -389,3 +389,265 @@ def filter_local_equalization(
             elapsed,
         )
     return local_equ
+
+
+def filter_rgb_to_hed(
+    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
+) -> np.ndarray:
+    """
+    Filter RGB channels to HED (Hematoxylin - Eosin - Diaminobenzidine) channels.
+    Args:
+      np_img: RGB image as a NumPy array.
+      output_type: Type of array to return (float or uint8).
+      debug: Show debug info if True.
+    Returns:
+      NumPy array (float or uint8) with HED channels.
+    """
+    if debug:
+        start = time.perf_counter()
+    hed = rgb2hed(np_img)
+    if output_type == "float":
+        hed = sk_exposure.rescale_intensity(hed, out_range=(0.0, 1.0))
+    else:
+        hed = (sk_exposure.rescale_intensity(hed, out_range=(0, 255))).astype("uint8")
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "RGB to HED: shape=%s dtype=%s (%.3f s)", hed.shape, hed.dtype, elapsed
+        )
+    return hed
+
+
+def filter_rgb_to_hsd(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+    """
+    Filter RGB channels to HSD (Hue, Saturation, Density).
+    Ref:
+        der Laak et al. Hue-Saturation-Density (HSD) Model for Stain
+        Recognition in Digital Images From Transmitted Light Microscopy
+    Args:
+      np_img: RGB image as a NumPy array.
+      debug: Show debug info if True.
+    Returns:
+      Image as NumPy array in HSD representation.
+    """
+    if debug:
+        start = time.perf_counter()
+    hsd = rgb2hsd(np_img)
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "RGB to HSD: shape=%s dtype=%s (%.3f s)", hsd.shape, hsd.dtype, elapsed
+        )
+    return hsd
+
+
+def filter_hsd_to_rgb(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+    """
+    Filter HSD channels to RGB.
+    Ref:
+        der Laak et al. Hue-Saturation-Density (HSD) Model for Stain
+        Recognition in Digital Images From Transmitted Light Microscopy
+    Args:
+      np_img: HSD image as a NumPy array.
+      debug: Show debug info if True.
+    Returns:
+      Image as NumPy array in RGB representation.
+    """
+    if debug:
+        start = time.perf_counter()
+    rgb = hsd2rgb(np_img)
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "HSD to RGB: shape=%s dtype=%s (%.3f s)", rgb.shape, rgb.dtype, elapsed
+        )
+    return rgb
+
+
+def filter_rgb_to_hsv(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+    """
+    Filter RGB channels to HSV (Hue, Saturation, Value).
+    Args:
+      np_img: RGB image as a NumPy array.
+      debug: Show debug info if True.
+    Returns:
+      Image as NumPy array in HSV representation.
+    """
+    if debug:
+        start = time.perf_counter()
+    hsv = rgb2hsv(np_img)
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "RGB to HSV: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
+        )
+    return hsv
+
+
+def filter_hsv_to_h(
+    hsv: np.ndarray,
+    flatten: bool = False,
+    output_type: str = "int",
+    debug: bool = False,
+) -> np.ndarray:
+    """
+    Obtain hue values from HSV NumPy array as a 1-dimensional array. If output
+    as an int array, the original float values are multiplied by 360 for their
+    degree equivalents for simplicity. For more information, see
+    https://en.wikipedia.org/wiki/HSL_and_HSV
+    Args:
+      hsv: HSV image as a NumPy array.
+      flatten: Control whether hue channel is flattened.
+      output_type: Type of array to return (float or int).
+      display_np_info: If True, display NumPy array info and filter time.
+      debug: Show debug info if True.
+    Returns:
+      Hue values (float or int) as a 1-dimensional NumPy array.
+    """
+    if debug:
+        start = time.perf_counter()
+    h = hsv[:, :, 0]
+    if flatten:
+        h = h.flatten()
+    if output_type == "int":
+        h = h * 360
+        h = h.astype("int")
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "HSV to H: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
+        )
+    return h
+
+
+def filter_hsv_to_s(
+    hsv: np.ndarray, flatten: bool = False, debug: bool = False
+) -> np.ndarray:
+    """
+    Experimental HSV to S (saturation).
+    Args:
+      hsv:  HSV image as a NumPy array.
+      flatten: Control whether hue channel is flattened.
+      debug: Show debug info if True.
+    Returns:
+      Saturation values as a 1-dimensional NumPy array.
+    """
+    if debug:
+        start = time.perf_counter()
+    s = hsv[:, :, 1]
+    if flatten:
+        s = s.flatten()
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "HSV to S: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
+        )
+    return s
+
+
+def filter_hsv_to_v(
+    hsv: np.ndarray, flatten: bool = False, debug: bool = False
+) -> np.ndarray:
+    """
+    Experimental HSV to V (value).
+    Args:
+      hsv:  HSV image as a NumPy array.
+      flatten: Control whether hue channel is flattened.
+      debug: Show debug info if True.
+    Returns:
+      Value values as a 1-dimensional NumPy array.
+    """
+    if debug:
+        start = time.perf_counter()
+    v = hsv[:, :, 2]
+    if flatten:
+        v = v.flatten()
+    if debug:
+        elapsed = time.perf_counter() - start
+        # The old label said "HSV to S" here; kept verbatim (a move).
+        logger.debug(
+            "HSV to S: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
+        )
+    return v
+
+
+def filter_hed_to_hematoxylin(
+    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
+) -> np.ndarray:
+    """
+    Obtain Hematoxylin channel from HED NumPy array and rescale it (for example, to
+    0 to 255 for uint8) for increased contrast.
+    Args:
+      np_img: HED image as a NumPy array.
+      output_type: Type of array to return (float or uint8).
+      debug: Show debug info if True.
+    Returns:
+      NumPy array for Hematoxylin channel.
+    """
+    if debug:
+        start = time.perf_counter()
+    hema = np_img[:, :, 0]
+    if output_type == "float":
+        hema = sk_exposure.rescale_intensity(hema, out_range=(0.0, 1.0))
+    else:
+        hema = (sk_exposure.rescale_intensity(hema, out_range=(0, 255))).astype("uint8")
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "HED to Hematoxylin: shape=%s dtype=%s (%.3f s)",
+            hema.shape,
+            hema.dtype,
+            elapsed,
+        )
+    return hema
+
+
+def filter_hed_to_eosin(
+    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
+) -> np.ndarray:
+    """
+    Obtain Eosin channel from HED NumPy array and rescale it (for example, to
+    0 to 255 for uint8) for increased contrast.
+    Args:
+      np_img: HED image as a NumPy array.
+      output_type: Type of array to return (float or uint8).
+      debug: Show debug info if True.
+    Returns:
+      NumPy array for Eosin channel.
+    """
+    if debug:
+        start = time.perf_counter()
+    eosin = np_img[:, :, 1]
+    if output_type == "float":
+        eosin = sk_exposure.rescale_intensity(eosin, out_range=(0.0, 1.0))
+    else:
+        eosin = (sk_exposure.rescale_intensity(eosin, out_range=(0, 255))).astype(
+            "uint8"
+        )
+    if debug:
+        elapsed = time.perf_counter() - start
+        logger.debug(
+            "HED to Eosin: shape=%s dtype=%s (%.3f s)",
+            eosin.shape,
+            eosin.dtype,
+            elapsed,
+        )
+    return eosin
+
+
+def rgb_to_hues(rgb: np.ndarray) -> np.ndarray:
+    """
+    Convert RGB NumPy array to 1-dimensional array of hue values (HSV H values
+    in degrees).
+
+    Args:
+      rgb: RGB image as a NumPy array
+
+    Returns:
+      1-dimensional array of hue values in degrees
+    """
+    # Moved unchanged: `filter` is the Python builtin here (as in the old
+    # module), so this raises AttributeError. S21 fixes it.
+    hsv = filter.filter_rgb_to_hsv(rgb, debug=False)  # type: ignore[attr-defined]
+    h = filter.filter_hsv_to_h(hsv, debug=False)  # type: ignore[attr-defined]
+    return h  # type: ignore[no-any-return]
