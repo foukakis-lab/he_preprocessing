@@ -4,7 +4,7 @@ import numpy as np
 from reftools import inputs
 from reftools.cases import RefCase
 
-from he_preprocessing.normalization import macenko, utils
+from he_preprocessing.normalization import macenko, utils, vahadane
 
 _U = "he_preprocessing.normalization.stain_utils."
 _RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
@@ -152,5 +152,29 @@ SYNTHETIC += [
             dataset_stain_matrix_reference=_RUIFROK_HE.copy()
         ),
         no_reference={"noinput": "Legacy constructor raised; covered by a unit test"},
+    ),
+]
+
+
+def _vahadane_fixed_matrices(images, name):
+    normalizer = vahadane.Normalizer(dataset_stain_matrix_reference=_RUIFROK_HE.copy())
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return {
+            "stain_vectors": normalizer.get_stain_vectors(),
+            "target_stains": normalizer.target_stains(),
+            "transformed": normalizer.transform(
+                images[name], slide_stain_matrix_reference=_RUIFROK_HE
+            ),
+        }
+
+
+# S55 will register the trainDL-dependent stain estimates and the direct
+# hematoxylin and target variants, including old ok and nondeterministic keys.
+SYNTHETIC += [
+    RefCase(
+        "vahadane_normalizer",
+        "fixed_matrices",
+        inputs.NORM,
+        _vahadane_fixed_matrices,
     ),
 ]

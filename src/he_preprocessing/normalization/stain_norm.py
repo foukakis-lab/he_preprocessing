@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import os
 from he_preprocessing.normalization import (
-    stainNorm_Vahadane,
+    vahadane as stainNorm_Vahadane,
     macenko as stainNorm_Macenko,
     stainNorm_Reinhard,
 )
