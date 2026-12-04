@@ -2304,4 +2304,22 @@ UPDATES: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "step": "S24b",
+        "action": "update",
+        "run": "synthetic",
+        "reason": "filter_remove_small_objects overmask retry returns bool; uint8 output converted once (was 255*255 wrap to 1 after an odd number of retries); 5219/65536 px 1 -> 255; owner 2026-12-04",
+        "keys": [
+            {
+                "key": "filter_remove_small_objects/he_light__min3000_uint8",
+                "old_status": "ok",
+                "status": "ok",
+                "hash": "7403eed74d14354059840124ac023b5ece19d9a2eb288dde8bfa0a04380e7d81",
+                "error": None,
+                "max_abs_diff": 254.0,
+                "share_differing": 0.0796356201171875,
+                "problems": [],
+            },
+        ],
+    },
 ]

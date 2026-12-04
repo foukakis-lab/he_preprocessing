@@ -109,7 +109,8 @@ def filter_remove_small_objects(
       avoid_overmask: If True, avoid masking above the overmask_thresh percentage.
       overmask_thresh: If avoid_overmask is True, avoid masking above this
         threshold percentage value.
-      output_type: Type of array to return (bool, float, or uint8).
+      output_type: Type of array to return (bool, float, or uint8). The
+        overmask retry returns a bool mask, so output_type is applied once.
       debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8).
@@ -139,7 +140,7 @@ def filter_remove_small_objects(
             new_min_size,
         )
         rem_sm = filter_remove_small_objects(
-            np_img, new_min_size, avoid_overmask, overmask_thresh, output_type
+            np_img, new_min_size, avoid_overmask, overmask_thresh, "bool"
         )
     np_img = rem_sm
 

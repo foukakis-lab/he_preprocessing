@@ -426,17 +426,33 @@ def test_remove_small_objects_output_types_without_retry():
     assert np.array_equal(out["uint8"], out["bool"].astype(np.uint8) * 255)
 
 
-def test_remove_small_objects_retry_converts_twice_quirk():
-    # Old quirk, ported as is: the overmask retry already returns the converted
-    # array, and the outer level converts it again (uint8: 255 * 255 wraps to 1).
-    # The result depends on the retry depth (each level converts once more).
+def _retry_mask(levels):
+    if levels == 1:
+        # two objects (4 + 3 px) removed at min_size 5 (100 % masked); the first
+        # retry (min_size 2.5) keeps both: 93 % masked
+        mask = np.zeros((10, 10), bool)
+        mask[:2, :2] = True
+        mask[5, 5:8] = True
+        return mask, 5, 7
+    # one 6 px object kept at every level, 98.5 % masked: retries run to the end
     mask = np.zeros((20, 20), bool)
-    mask[:2, :3] = True  # 6 px, 98.5 % masked: the retry keeps running
-    as_bool = masks.filter_remove_small_objects(mask, min_size=5, output_type="bool")
-    assert as_bool.sum() == 6
-    got = masks.filter_remove_small_objects(mask, min_size=5, output_type="uint8")
-    assert got.dtype == np.uint8
-    assert set(np.unique(got)) == {0, 1}  # 255 * 255 wraps to 1
+    mask[:2, :3] = True
+    return mask, 5, 6
+
+
+@pytest.mark.parametrize("levels", [1, 2])
+def test_remove_small_objects_retry_converts_output_once(levels):
+    mask, min_size, kept = _retry_mask(levels)
+    out = {
+        ot: masks.filter_remove_small_objects(mask, min_size=min_size, output_type=ot)
+        for ot in ("bool", "float", "uint8")
+    }
+    assert out["bool"].sum() == kept
+    assert out["uint8"].dtype == np.uint8
+    assert set(np.unique(out["uint8"])) <= {0, 255}
+    assert np.array_equal(out["uint8"], out["bool"].astype(np.uint8) * 255)
+    assert out["float"].dtype == np.float64
+    assert np.array_equal(out["float"], out["bool"].astype(float))
 
 
 def test_local_otsu_returns_threshold_values_quirk():
