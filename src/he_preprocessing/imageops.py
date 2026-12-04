@@ -64,18 +64,19 @@ def replace_pixels(
 ) -> np.ndarray:
     """
     Replace old_color pixels with new color.
-    Writes into np_img and returns it (until S26).
+    Works on a copy; np_img is not changed (it may be read-only).
     Args:
         np_img: Image as NumPy array.
         old_color: old color list with 2 or 3 elements
         new_color: new color list with 2 or 3 elements
     Returns:
-        np_img: Image as NumPy array
+        Copy of the image with the replaced pixels.
     """
     assert len(old_color) == len(new_color) and len(old_color) in [2, 3]
-    indices = np.where(np.all(np_img == old_color, axis=-1))
-    np_img[indices] = new_color
-    return np_img
+    out = np_img.copy()
+    indices = np.where(np.all(out == old_color, axis=-1))
+    out[indices] = new_color
+    return out
 
 
 def pad_image(np_img: np.ndarray, size: int, value: int = 230) -> np.ndarray:

@@ -145,7 +145,6 @@ SYNTHETIC = [
         lambda images, name: imageops.replace_pixels(
             images[name], [255, 255, 255], [0, 0, 0]
         ),
-        writable_input=True,
     ),
     RefCase(
         _I + "replace_pixels",
@@ -154,14 +153,12 @@ SYNTHETIC = [
         lambda images, name: imageops.replace_pixels(
             images[name], [0, 0, 0], [230, 230, 230]
         ),
-        writable_input=True,
     ),
     RefCase(
         "replace_pixels_2ch",
         "two_channel",
         inputs.HE,
         _replace_pixels_2ch,
-        writable_input=True,
     ),
     RefCase(
         _I + "tile_image",

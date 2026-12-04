@@ -22,12 +22,23 @@ def test_pad_image_larger_than_size_asserts():
         pad_image(np.zeros((200, 300, 3), np.uint8), 256)
 
 
-def test_replace_pixels_writes_into_and_returns_its_input():
-    # Documents the in-place write kept until S26.
+def test_replace_pixels_returns_a_copy_and_leaves_input_unchanged():
     img = np.full((4, 4, 3), 255, np.uint8)
     out = replace_pixels(img, [255, 255, 255], [0, 0, 0])
-    assert out is img
-    assert not img.any()
+    assert out is not img
+    assert not out.any()
+    assert (img == 255).all()
+
+
+def test_replace_pixels_accepts_read_only_input():
+    img = np.full((4, 4, 3), 255, np.uint8)
+    img[0, 0] = [1, 2, 3]
+    img.flags.writeable = False
+    out = replace_pixels(img, [255, 255, 255], [0, 0, 0])
+    assert out.flags.writeable
+    assert out[0, 0].tolist() == [1, 2, 3]
+    assert not out[1:].any()
+    assert (img[1:] == 255).all()
 
 
 def test_resize_img_pil_in_pil_out():
