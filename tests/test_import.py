@@ -92,3 +92,18 @@ def test_guard_accepts_clean_source():
         "from .masks import m\n"
     )
     assert old_imports(clean, mod) == []
+
+
+def test_legacy_stain_utils_has_no_plotting() -> None:
+    spec = importlib.util.find_spec(f"{PACKAGE}.normalization.stain_utils")
+    module = ast.parse(Path(spec.origin).read_text())
+    dropped = {"show_colors", "show", "patch_grid"}
+    assert dropped.isdisjoint(
+        node.name for node in module.body if isinstance(node, ast.FunctionDef)
+    )
+
+    for node in ast.walk(module):
+        if isinstance(node, ast.Import):
+            assert all(alias.name.split(".")[0] != "matplotlib" for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert (node.module or "").split(".")[0] != "matplotlib"
