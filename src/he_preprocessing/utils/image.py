@@ -17,10 +17,8 @@
 This module contains functions for wsi image manipulation from
 https://github.com/CODAIT/deep-histopath/blob/master/deephistopath/preprocessing.py
 """
-import math
 import os
 from typing import List, Union
-import PIL
 import openslide
 import numpy as np
 import tissueloc as tl
@@ -28,9 +26,8 @@ import skimage.exposure as sk_exposure
 import skimage.feature as sk_feature
 import skimage.morphology as sk_morphology
 import skimage.color as sk_color
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageDraw, ImageFont
 from openslide import OpenSlideError
-from openslide.deepzoom import DeepZoomGenerator
 from scipy.ndimage import binary_fill_holes
 
 from he_preprocessing.color import (  # noqa: F401
@@ -47,7 +44,6 @@ from he_preprocessing.color import (  # noqa: F401
     rgb2od,
     rgb_to_hues,
 )
-from he_preprocessing.constants import SCALE_FACTOR
 from he_preprocessing.imageops import (  # noqa: F401
     create_mosaic,
     is_image,
@@ -133,174 +129,6 @@ def open_slide(slide_f, folder=None):
         slide = None
     return slide
     # return None
-
-
-def select_slide_level(slide_path, downsample=32):
-    """Find the slide level to perform tissue localization
-    Parameters
-    ----------
-    slide_path : valid slide path
-        The slide to process.
-    downsample : int
-        Desired downsample. MAY BE DIFFERENT
-    Returns
-    -------
-    level : int
-        Selected level.
-    d_factor: int
-        Downsampling factor of selected level compared to level 0
-    Notes
-    -----
-    The slide should have hierarchical storage structure.
-    -----
-    Calls tissueloc.select_slide_level
-    """
-    slide = open_slide(slide_path)
-    assert downsample > 0
-    max_img_size = max(np.array(slide.dimensions) // downsample) + 1
-    return tl.select_slide_level(slide_path, max_img_size)
-
-
-# Open Whole-Slide Image
-def open_slide_np(slide_f, folder=None, downsample=32):
-    """
-    Open a whole-slide image, given an image filepath as numpy array.
-    Args:
-      slide_f: Slide filename.
-      folder: Directory in which the slides are stored, as a string.
-      downsample: Downsample level to work on. MAY BE DIFFERENT at the end.
-    Returns:
-      A NumPy object representing a whole-slide image.
-    """
-    level, d_factor = select_slide_level(slide_f, downsample)
-    slide = open_slide(slide_f, folder)
-    if level > 1:
-        slide_img = slide.read_region((0, 0), level, slide.level_dimensions[level])
-    if isinstance(slide_img, Image.Image):
-        slide_img = np.asarray(slide_img)
-    if slide_img.shape[2] == 4:
-        slide_img = slide_img[:, :, :-1]
-    return slide_img, d_factor
-
-
-# Create Tile Generator
-def create_tile_generator(slide, tile_size, overlap):
-    """
-    Create a tile generator for the given slide.
-    This generator is able to extract tiles from the overall
-    whole-slide image.
-    Args:
-      slide: An OpenSlide object representing a whole-slide image.
-      tile_size: The width and height of a square tile to be generated.
-      overlap: Number of pixels by which to overlap the tiles.
-    Returns:
-      A DeepZoomGenerator object representing the tile generator. Each
-      extracted tile is a PIL Image with shape
-      (tile_size, tile_size, channels).
-      Note: This generator is not a true "Python generator function", but
-      rather is an object that is capable of extracting individual tiles.
-    """
-    generator = DeepZoomGenerator(
-        slide, tile_size=tile_size, overlap=overlap, limit_bounds=True
-    )
-    return generator
-    # return None
-
-
-# Determine 20x,40x,...x Magnification Zoom Level
-def get_x_zoom_level(slide, generator, zoom):
-    """
-    Return the zoom level that corresponds to a 20x magnification.
-    The generator can extract tiles from multiple zoom levels,
-    downsampling by a factor of 2 per level from highest to lowest
-    resolution.
-    Args:
-      slide: An OpenSlide object representing a whole-slide image.
-      generator: A DeepZoomGenerator object representing a tile generator.
-        Note: This generator is not a true "Python generator function",
-        but rather is an object that is capable of extracting individual
-        tiles.
-      zoom: Magnification level (e.g. zoom=20 for 20x)
-    Returns:
-      Zoom level corresponding to a ZOOMx magnification, or as close as
-      possible.
-    """
-    highest_zoom_level = generator.level_count - 1  # 0-based indexing
-    try:
-        mag = int(slide.properties[openslide.PROPERTY_NAME_OBJECTIVE_POWER])
-        # `mag / zoom` gives the downsampling factor between the slide's
-        # magnification and the desired 20x magnification.
-        # `(mag / zoom) / 2` gives the zoom level offset from the highest
-        # resolution level, based on a 2x downsampling factor in the
-        # generator.
-        offset = math.floor((mag / zoom) / 2)
-        level = highest_zoom_level - offset
-    except (ValueError, KeyError) as e:
-        # In case the slide magnification level is unknown, just
-        # use the highest resolution.
-        level = highest_zoom_level
-    return level
-    # return 0
-
-
-def slide_to_scaled_pil_image(slide_f, scale_factor=SCALE_FACTOR, folder=None):
-    """
-    Convert a WSI training slide to a scaled-down PIL image.
-    Args:
-      slide_f: The slide filename.
-      folder: The folder containing slide.
-    Returns:
-      Tuple consisting of scaled-down PIL image, original width, original height, new width, and new height.
-    """
-    print("Opening Slide %s" % slide_f)
-    slide = open_slide(slide_f, folder)
-
-    large_w, large_h = slide.dimensions
-    new_w = math.floor(large_w / scale_factor)
-    new_h = math.floor(large_h / scale_factor)
-    level = slide.get_best_level_for_downsample(scale_factor)
-    whole_slide_image = slide.read_region((0, 0), level, slide.level_dimensions[level])
-    whole_slide_image = whole_slide_image.convert("RGB")
-    img = whole_slide_image.resize((new_w, new_h), PIL.Image.BILINEAR)
-    return img, large_w, large_h, new_w, new_h
-
-
-def slide_to_scaled_np_image(slide_f, folder=None):
-    """
-    Convert a WSI training slide to a scaled-down NumPy image.
-    Args:
-      slide_f: The slide filename.
-      folder: The folder containing slide.
-    Returns:
-      Tuple consisting of scaled-down NumPy image, original width, original height, new width, and new height.
-    """
-    pil_img, large_w, large_h, new_w, new_h = slide_to_scaled_pil_image(slide_f, folder)
-    np_img = pil_to_np(pil_img)
-    return np_img, large_w, large_h, new_w, new_h
-
-
-def small_to_large_mapping(small_pixel, large_dimensions, scale_factor=SCALE_FACTOR):
-    """
-    Map a scaled-down pixel width and height to the corresponding pixel of the original whole-slide image.
-    Args:
-      small_pixel: The scaled-down width and height.
-      large_dimensions: The width and height of the original whole-slide image.
-    Returns:
-      Tuple consisting of the scaled-up width and height.
-    """
-    small_x, small_y = small_pixel
-    large_w, large_h = large_dimensions
-    large_x = round(
-        (large_w / scale_factor)
-        / math.floor(large_w / scale_factor)
-        * (scale_factor * small_x)
-    )
-    large_y = round(
-        (large_h / scale_factor)
-        / math.floor(large_h / scale_factor)
-        * (scale_factor * small_y)
-    )
-    return large_x, large_y
 
 
 def np_info(np_arr, name=None, elapsed=None, additional_np_stats=False, debug=False):

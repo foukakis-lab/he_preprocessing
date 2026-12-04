@@ -16,4 +16,23 @@ NOT_COMPARED = {
     "overlay_mask_uint8": (
         "dropped by owner (S28): display belongs in another library"
     ),
+    "he_preprocessing.filter.filter.apply_filters_to_slide": (
+        "dropped by owner (S29): whole-slide filtering, not ported"
+    ),
+    "he_preprocessing.utils.image.select_slide_level": (
+        "dropped by owner (S29): slide level selection, not ported"
+    ),
+    "he_preprocessing.utils.image.open_slide_np": (
+        "dropped by owner (S29): slide-to-array opener, not ported"
+    ),
+    "deepzoom": ("dropped by owner (S29): DeepZoom tile generator helpers, not ported"),
+    "slide_to_scaled_pil_image": (
+        "dropped by owner (S29): slide-to-scaled-PIL helper, not ported"
+    ),
+    "he_preprocessing.utils.image.slide_to_scaled_np_image": (
+        "dropped by owner (S29): slide-to-scaled-array helper, not ported"
+    ),
+    "he_preprocessing.utils.image.small_to_large_mapping": (
+        "dropped by owner (S29): small-to-large pixel mapping, not ported"
+    ),
 }
