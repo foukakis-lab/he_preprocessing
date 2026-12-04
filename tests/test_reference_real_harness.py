@@ -251,6 +251,91 @@ def test_registered_structural_change_fails(tmp_path: Path) -> None:
     assert not any("on purpose" in n for n in row.notes)
 
 
+DTYPE_PROBLEM = "root: dtype float64 != uint8"
+
+
+def as_float64(im: Any, name: str) -> Any:
+    return add(im[name]).astype(np.float64)
+
+
+def test_recorded_dtype_change_is_changed_on_purpose(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(as_float64),
+        folder,
+        changed=REG,
+        changed_problems={(DIR, "default"): {DTYPE_PROBLEM}},
+    )
+    assert (row.n_pass, row.n_fail, row.n_changed) == (0, 0, 3)
+    assert row.neutral and row.ok
+    assert row.notes == ["changed on purpose (S13b): 3 tiles"]
+
+
+def test_recorded_dtype_change_is_positional_and_list_friendly(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(as_float64),
+        folder,
+        None,
+        REG,
+        (),
+        {(DIR, "default"): [DTYPE_PROBLEM]},
+    )
+    assert row.n_changed == 3 and row.ok
+
+
+def test_other_dtype_than_recorded_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(lambda im, n: add(im[n]).astype(np.float32)),
+        folder,
+        changed=REG,
+        changed_problems={(DIR, "default"): {DTYPE_PROBLEM}},
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+    assert not any("on purpose" in n for n in row.notes)
+
+
+def test_shape_change_with_only_dtype_recorded_fails(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(lambda im, n: add(im[n])[:2]),
+        folder,
+        changed=REG,
+        changed_problems={(DIR, "default"): {DTYPE_PROBLEM}},
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+
+
+def test_recorded_problem_alone_does_not_make_a_tile_changed(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(as_float64),
+        folder,
+        changed={},
+        changed_problems={(DIR, "default"): {DTYPE_PROBLEM}},
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+    row = real.run_case(
+        case(as_float64),
+        folder,
+        changed={(DIR, "other"): ["S1"]},
+        changed_problems={(DIR, "default"): {DTYPE_PROBLEM}},
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+
+
+def test_recorded_problem_of_another_variant_does_not_count(tmp_path: Path) -> None:
+    folder = real.Folder(build(tmp_path))
+    row = real.run_case(
+        case(as_float64),
+        folder,
+        changed=REG,
+        changed_problems={(DIR, "other"): {DTYPE_PROBLEM}},
+    )
+    assert row.n_fail == 3 and row.n_changed == 0 and not row.ok
+
+
 def test_registered_broken_reference_fails_even_with_error_status(
     tmp_path: Path,
 ) -> None:
@@ -291,6 +376,43 @@ def test_load_changed_on_small_registry(tmp_path: Path) -> None:
         ("d.b", "v"): ["S1"],
         ("d.c", "v"): ["S1", "S2"],
     }  # the add entry (d.e) is not counted
+
+
+def test_load_changed_problems_on_small_registry(tmp_path: Path) -> None:
+    def key(k: str, *problems: str) -> dict[str, Any]:
+        return {"key": k, "status": "ok", "problems": list(problems)}
+
+    dtype, shape = "root: dtype float64 != uint8", "root: shape (1,) != (2,)"
+    updates = [
+        {"step": "S1", "action": "update", "keys": [
+            key("d.a/x__v", dtype), key("d.b/x__v", dtype), key("d.b/y__v", shape),
+            key("d.c/x__v", dtype), key("d.d/x__v")]},
+        {"step": "S2", "action": "update", "keys": [
+            key("d.a/x__v"), key("d.c/x__v", shape)]},
+        {"step": "S3", "action": "add", "keys": [key("d.e/x__v", dtype)]},
+    ]  # fmt: skip
+    reg = tmp_path / "r.py"
+    reg.write_text(f"UPDATES = {updates!r}\n")
+    got = real.load_changed_problems(reg)
+    # d.a: older problem dropped by the later update that recorded none
+    assert not got.get(("d.a", "v"))
+    # d.b: union over the keys of one pair
+    assert got[("d.b", "v")] == frozenset({dtype, shape})
+    # d.c: the latest record replaces the older one
+    assert got[("d.c", "v")] == frozenset({shape})
+    assert not got.get(("d.d", "v"))
+    assert ("d.e", "v") not in got  # add entries are ignored
+    assert all(isinstance(v, frozenset) for v in got.values())
+
+
+def test_committed_registry_accepts_only_the_s19b_dtype_change() -> None:
+    got = real.load_changed_problems()
+    float_pair = (
+        "he_preprocessing.filter.filter.filter_histogram_equalization",
+        "float",
+    )
+    assert got[float_pair] == frozenset({"root: dtype float64 != uint8"})
+    assert {k: v for k, v in got.items() if v} == {float_pair: got[float_pair]}
 
 
 def test_other_variant_of_function_is_compared(tmp_path: Path) -> None:
@@ -435,6 +557,24 @@ def test_real_run_shows_changed_on_purpose_row_without_path(tmp_path: Path) -> N
     out = r.stdout + r.stderr
     assert r.returncode == 0, r.stdout
     assert "changed on purpose (S13b)" in out
+    assert str(tmp_path) not in out and SECRET not in out
+
+
+def test_real_run_shows_recorded_structural_change_without_path(
+    tmp_path: Path,
+) -> None:
+    root = build(tmp_path)
+    add_registered_cases(root)
+    target = "he_preprocessing.filter.filter.filter_histogram_equalization"
+    n = 0
+    for f in (root / "outputs").glob(f"batch_*/{target}/*__float.npz"):
+        npz.save(np.asarray(npz.load(f)).astype(np.uint8), f)  # S19b: was uint8
+        n += 1
+    assert n  # the registered case is in the fake folder
+    r = run_pytest({real.REAL_ENV: str(root)})
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, r.stdout
+    assert "changed on purpose (S19b)" in out
     assert str(tmp_path) not in out and SECRET not in out
 
 

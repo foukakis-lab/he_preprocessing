@@ -27,8 +27,9 @@ failed when its tiles differ: the tile counts as ``n_changed`` and the row says
 "changed on purpose (<step ids>)". A row whose compared tiles all differ that
 way is neutral; with some passing tiles it passes. A call that raises counts as
 changed only if that registry entry is an ``update --expect-error`` (status
-``error``). A change in type, dtype or shape always fails. Every other
-difference still fails.
+``error``). A change in type, dtype or shape counts as changed only when the
+latest ``update`` entry of that key recorded exactly that problem string (e.g.
+``root: dtype float64 != uint8``); any other structural change fails.
 
 A case passes only if at least one tile was compared and none failed. Tiles
 missing from every report (crashed batch) fail; old non-ok statuses are counted
@@ -87,6 +88,24 @@ def load_changed_errors(path: Path = REGISTRY) -> set[tuple[str, str]]:
             d, _, v = split_key(k["key"])
             latest[k["key"]] = ((d, v), k["status"])
     return {dv for dv, status in latest.values() if status == "error"}
+
+
+def load_changed_problems(
+    path: Path = REGISTRY,
+) -> dict[tuple[str, str], frozenset[str]]:
+    """(dir, variant) -> structural problems recorded by the LATEST ``update``
+    entry of each of its keys (``str(Diff)`` strings, e.g.
+    ``"root: dtype float64 != uint8"``); pairs with none are omitted."""
+    latest: dict[str, tuple[tuple[str, str], list[str]]] = {}
+    for u in _updates(path):  # entries are in the order they were applied
+        for k in u["keys"]:
+            d, _, v = split_key(k["key"])
+            latest[k["key"]] = ((d, v), k["problems"])
+    out: dict[tuple[str, str], set[str]] = {}
+    for dv, problems in latest.values():
+        if problems:
+            out.setdefault(dv, set()).update(problems)
+    return {dv: frozenset(p) for dv, p in out.items()}
 
 
 class FolderError(Exception):
@@ -189,13 +208,16 @@ def run_case(
     skip_reason: str | None = None,
     changed: Changed | None = None,
     changed_errors: Collection[tuple[str, str]] = (),
+    changed_problems: Mapping[tuple[str, str], Collection[str]] | None = None,
 ) -> Row:
     """Compare ``case`` on its tiles. A case the capture did not run (or that
     the caller marks with ``skip_reason``, e.g. "slide case") gets a row with
     the reason and no comparison. ``changed`` maps (dir, variant) to the step
     ids that changed it on purpose; ``changed_errors`` lists those whose new
-    output is an error."""
+    output is an error; ``changed_problems`` maps (dir, variant) to the
+    structural problems (``str`` of a difference) its update recorded."""
     steps = (changed or {}).get((case.dir, case.variant))
+    accepted = (changed_problems or {}).get((case.dir, case.variant), ())
     row = Row(case.dir, case.variant)
     reason = skip_reason or not_compared(case)
     if reason is not None:
@@ -242,8 +264,8 @@ def run_case(
                 row.max_abs = max(row.max_abs, d.max_abs)
         if all(d.ok for d in leaves):
             row.n_pass += 1
-        elif steps and all(d.ok or not d.problem for d in leaves):
-            row.n_changed += 1  # value differences only; structure must not change
+        elif steps and all(d.ok or not d.problem or str(d) in accepted for d in leaves):
+            row.n_changed += 1  # value differences, or a structure change recorded
         else:
             row.failing.append(tile_id)
     if not row.n_pass and not row.failing and (no_ref or row.n_changed):

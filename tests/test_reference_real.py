@@ -28,6 +28,7 @@ ALL_CASES = [(c, None) for c in cases.SYNTHETIC] + [
 
 CHANGED = real.load_changed()  # approved fixes: differences are not failures
 CHANGED_ERRORS = real.load_changed_errors()
+CHANGED_PROBLEMS = real.load_changed_problems()  # recorded structural changes
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +50,9 @@ def test_folder_readable(folder: real.Folder) -> None:
     ("case", "skip_reason"), ALL_CASES, ids=[c.label for c, _ in ALL_CASES]
 )
 def test_case(case: RefCase, skip_reason: str | None, folder: real.Folder) -> None:
-    row = real.run_case(case, folder, skip_reason, CHANGED, CHANGED_ERRORS)
+    row = real.run_case(
+        case, folder, skip_reason, CHANGED, CHANGED_ERRORS, CHANGED_PROBLEMS
+    )
     real.ROWS.append(row)
     if row.neutral:  # table row is kept; shows as skipped in pytest
         pytest.skip("neutral: no old reference or changed on purpose (see table notes)")
