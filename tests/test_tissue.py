@@ -221,10 +221,21 @@ def test_otsu_functions_leave_readonly_input_unchanged(func):
     assert np.array_equal(tile, before)
 
 
-def test_tissue_and_background_percent_otsu_sum_to_one():
-    tile = _tile(64, 64, seed=5)
-    total = tissue.tissue_percent_otsu(tile) + tissue.background_percent_otsu(tile)
-    assert total == pytest.approx(1.0)
+@pytest.mark.parametrize(("pixel", "threshold"), [(0, None), (255, np.uint8(255))])
+def test_tissue_and_background_percent_otsu_include_threshold(pixel, threshold):
+    tile = np.full((16, 16, 3), pixel, dtype=np.uint8)
+    tissue_fraction = tissue.tissue_percent_otsu(tile, threshold)
+    background_fraction = tissue.background_percent_otsu(tile, threshold)
+
+    assert tissue_fraction == 1.0
+    assert background_fraction == 0.0
+    assert tissue_fraction + background_fraction == 1.0
+
+
+def test_tissue_percent_otsu_rejects_float_threshold():
+    tile = _tile(16, 16, seed=5)
+    with pytest.raises(TypeError):
+        tissue.tissue_percent_otsu(tile, threshold=200.0)
 
 
 def test_keep_tile_positional_order_with_debug_last():

@@ -2,6 +2,7 @@
 
 import logging
 import time
+from operator import index
 from typing import Any
 
 import cv2
@@ -345,13 +346,12 @@ def tissue_percent_otsu(
     """
     Determine the fraction (0-1) of a NumPy array that is tissue.
 
-    Tissue is the histogram bins 0 .. threshold-1 of ``bw_histogram``;
-    pixels in bin ``threshold`` count as background.
+    Tissue is counted in the ``bw_histogram`` bins at or below the threshold.
 
     Args:
       np_img: Image as a NumPy array.
-      threshold: Threshold to binarize image; must be an int (a float
-        raises TypeError). Default: ``otsu_threshold(np_img)``.
+      threshold: Last tissue bin, as an integer index. Default:
+        ``otsu_threshold(np_img)``.
       debug: Show debug info if True.
     Returns:
       The fraction (0-1) of the NumPy array that is tissue.
@@ -362,7 +362,8 @@ def tissue_percent_otsu(
         threshold = otsu_threshold(np_img, debug=debug)
 
     np_tile_hist = bw_histogram(np_img, debug=debug)
-    tissue_perc = np.sum(np_tile_hist[:threshold]) / np.sum(np_tile_hist)
+    tissue_end = max(0, index(threshold) + 1)
+    tissue_perc = np.sum(np_tile_hist[:tissue_end]) / np.sum(np_tile_hist)
     if debug:
         logger.debug(
             "Tissue Percentage Otsu: %s (%.3f s)",
