@@ -1,9 +1,13 @@
 import logging
+import warnings
 
 import numpy as np
 import pytest
+import skimage.filters
+from reftools.inputs import load_images
 
 from he_preprocessing import tissue
+from he_preprocessing.color import rgb2gray
 from he_preprocessing.imageops import pad_image
 
 
@@ -228,3 +232,38 @@ def test_keep_tile_positional_order_with_debug_last():
     assert tissue.keep_tile(tile, 256, 0.5, 0.2, None, False, True) == tissue.keep_tile(
         tile, 256, 0.5
     )
+
+
+# --- otsu_threshold (S25b) ---------------------------------------------------
+
+
+def _two_level_tile(low, high):
+    tile = np.full((40, 40, 3), low, dtype=np.uint8)
+    tile[:, 20:] = high
+    return _readonly(tile)
+
+
+def test_otsu_threshold_empty_top_bins_matches_skimage():
+    tile = _two_level_tile(60, 150)  # bins above 150 are empty
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = tissue.otsu_threshold(tile)
+    assert got == skimage.filters.threshold_otsu(rgb2gray(tile))
+
+
+def test_otsu_threshold_emits_no_warning():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        tissue.otsu_threshold(_two_level_tile(60, 150))
+    assert not caught
+
+
+@pytest.mark.parametrize("name", sorted(set(load_images()) - {"white", "black"}))
+def test_otsu_threshold_matches_skimage_on_synthetic_inputs(name):
+    img = load_images()[name]
+    assert tissue.otsu_threshold(img) == skimage.filters.threshold_otsu(rgb2gray(img))
+
+
+def test_otsu_threshold_constant_white_is_zero():
+    # Documented, out of scope: skimage returns 255 for a constant image.
+    assert tissue.otsu_threshold(np.full((20, 20, 3), 255, dtype=np.uint8)) == 0

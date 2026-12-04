@@ -19,18 +19,21 @@ logger = logging.getLogger(__name__)
 
 def rgb2gray_1(tile: np.ndarray) -> np.ndarray:
     """
-    Convert a rgb image to grayscale and applied several morphological operations.
+    Detect tissue in a rgb image: grayscale, Canny edges, then several
+    morphological operations.
     Args:
       tile: A 3D NumPy array of shape (tile_size, tile_size, channels).
     Returns:
-      A 2D NumPy array of shape (tile_size, tile_size)
-      representing the grayscale version of the RGB image.
+      A 2D boolean NumPy array of shape (tile_size, tile_size), True where
+      tissue was detected.
     """
-    # Convert 3D RGB image to 2D grayscale image, from
-    # 0 (dense tissue) to 1 (plain background).
+    # Convert 3D RGB image to 2D grayscale image (uint8), from
+    # 0 (dense tissue) to 255 (plain background).
     tile = rgb2gray(tile)
-    # 8-bit depth complement, from 1 (dense tissue)
-    # to 0 (plain background).
+    # ``1 - tile`` on uint8 wraps around: 0 -> 1, 1 -> 0 and x -> 257 - x
+    # for x >= 2. That is the inverted image (255 - x) plus 2, so the
+    # values run from 2 (plain background) up; Canny gives the same edges
+    # as for the inverted image except around grey levels 0 and 1.
     tile = 1 - tile
     # Canny edge detection with hysteresis thresholding.
     # This returns a binary map of edges, with 1 equal to
@@ -290,11 +293,17 @@ def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
     """
     Determine the otsu's threshold to binarize the image.
 
+    Returns the bin index (0-254) of the Otsu split of the 256-bin grayscale
+    histogram from ``bw_histogram``; values up to and including the
+    threshold are class 1. This equals skimage.filters.threshold_otsu of
+    the grayscale image, except for a constant image, where this returns 0
+    (skimage returns the constant value).
+
     Args:
       np_img: Image as a NumPy array.
       debug: Show debug info if True.
     Returns:
-      Threshold value.
+      Threshold value (a bin index, 0-254).
     """
     # heavily inspired by scikit-image otsu implementation
     # https://github.com/scikit-image/scikit-image/blob/master/skimage/filters/thresholding.py#L237
@@ -304,7 +313,7 @@ def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
 
     bins = np.arange(256)
 
-    # class probabilities for all possible thresholds
+    # class sizes (pixel counts) for all possible thresholds
     w1 = np.cumsum(np_hist)
     w2 = np.cumsum(np_hist[::-1])[::-1]
 
@@ -314,7 +323,7 @@ def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
     mean1 = np.divide(a1, w1, out=np.zeros_like(a1), where=w1 != 0)
 
     a2 = np.cumsum((np_hist * bins)[::-1])
-    mean2 = np.divide(a2, w2[::-1], out=np.zeros_like(a2), where=w2 != 0)[::-1]
+    mean2 = np.divide(a2, w2[::-1], out=np.zeros_like(a2), where=w2[::-1] != 0)[::-1]
 
     # Clip ends to align class 1 and class 2 variables:
     # The last value of ``weight1``/``mean1`` should pair with zero values in
@@ -334,14 +343,18 @@ def tissue_percent_otsu(
     np_img: np.ndarray, threshold: Any = None, debug: bool = False
 ) -> Any:
     """
-    Determine the percentage of a NumPy array that is tissue.
+    Determine the fraction (0-1) of a NumPy array that is tissue.
+
+    Tissue is the histogram bins 0 .. threshold-1 of ``bw_histogram``;
+    pixels in bin ``threshold`` count as background.
 
     Args:
       np_img: Image as a NumPy array.
-      threshold: Threshold to binarize image.
+      threshold: Threshold to binarize image; must be an int (a float
+        raises TypeError). Default: ``otsu_threshold(np_img)``.
       debug: Show debug info if True.
     Returns:
-      The percentage of the NumPy array that is tissue.
+      The fraction (0-1) of the NumPy array that is tissue.
     """
     if debug:
         start = time.perf_counter()
@@ -363,14 +376,16 @@ def background_percent_otsu(
     np_img: np.ndarray, threshold: Any = None, debug: bool = False
 ) -> Any:
     """
-    Determine the percentage of a NumPy array that is not tissue.
+    Determine the fraction (0-1) of a NumPy array that is not tissue:
+    ``1 - tissue_percent_otsu``.
 
     Args:
       np_img: Image as a NumPy array.
-      threshold: Threshold to binarize image.
+      threshold: Threshold to binarize image; an int, see
+        ``tissue_percent_otsu``. Default: ``otsu_threshold(np_img)``.
       debug: Show debug info if True.
     Returns:
-      The percentage of the NumPy array that is not tissue.
+      The fraction (0-1) of the NumPy array that is not tissue.
     """
     if debug:
         start = time.perf_counter()
