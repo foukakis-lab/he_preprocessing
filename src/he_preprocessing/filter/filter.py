@@ -76,7 +76,6 @@ from he_preprocessing.masks.morphology import (  # noqa: F401
     filter_threshold,
     get_microtome_artifact,
 )
-from he_preprocessing.imageops import draw_tiles  # noqa: F401
 from he_preprocessing.normalization.stain_norm import StainNormalizer
 from he_preprocessing.tissue import (  # noqa: F401
     background_percent_otsu,

@@ -3,7 +3,6 @@
 import math
 from typing import Any
 
-import cv2
 import numpy as np
 from PIL import Image
 
@@ -227,64 +226,3 @@ def build_stack(tup: tuple[np.ndarray, ...]) -> np.ndarray:
     for i in range(N):
         stack[i] = tup[i]
     return stack
-
-
-def draw_tiles(
-    image: np.ndarray,
-    tile_size: int = 128,
-    tissue_threshold: float = 0.5,
-    thickness: int = 3,
-    color: tuple[int, int, int] = (255, 0, 0),
-) -> np.ndarray:
-    """
-    Function to draw tiles in an image
-    Draws into ``image`` in place and returns it (S26 changes this).
-    Args:
-        image: Image numpy array
-        tile_size: Size of a tile
-        tissue_threshold: Threshold under which a tile is discarded as it
-            doesn't contain enough tissue
-        thickness: thickness of the tile contour
-    Return:
-        Image with tile contours
-    """
-    # Function-local import: tissue imports this module (pad_image).
-    from he_preprocessing.tissue import keep_tile
-
-    size = image.shape[:2]
-    _img = image.copy()
-
-    # get current x, y
-    x = size[0]
-    y = size[1]
-
-    left = 0
-    for _m in range(math.ceil(x / tile_size)):
-        upper = 0
-        for _n in range(math.ceil(y / tile_size)):
-            right = left + tile_size
-            lower = upper + tile_size
-
-            left_chk = min(max(left, 0), x)
-            upper_chk = min(max(upper, 0), y)
-            right_chk = min(right, x)
-            lower_chk = min(lower, y)
-
-            subImg = _img[left_chk:right_chk, upper_chk:lower_chk, :]
-
-            if subImg.shape[0] <= 0 or subImg.shape[1] <= 0:
-                continue
-
-            if keep_tile(np.array(subImg), tile_size, tissue_threshold, pad=False):
-                image = cv2.rectangle(
-                    image,
-                    (upper_chk, left_chk),
-                    (lower_chk, right_chk),
-                    color,
-                    thickness,
-                )
-
-            upper += tile_size
-        left += tile_size
-
-    return image

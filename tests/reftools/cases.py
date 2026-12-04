@@ -20,8 +20,7 @@ Inputs are read-only (D4): each call gets its own read-only mapping of
 read-only copies of the shared images (copies own their data, so there is
 no shared ``.base`` to unlock), so new code that writes into its input
 raises and no call can change the inputs of later cases.
-``writable_input=True`` (only ``draw_tiles`` until its drop in S28)
-gives fresh writable copies.
+``writable_input=True`` gives fresh writable copies (no case needs it now).
 
 Per (case, input), by report status (``check_pair``):
 

@@ -303,17 +303,6 @@ def small_to_large_mapping(small_pixel, large_dimensions, scale_factor=SCALE_FAC
     return large_x, large_y
 
 
-def show_slide(slide_f, scale_factor=SCALE_FACTOR):
-    """
-    Display a WSI slide on the screen, where the slide has been scaled down and converted to a PIL image.
-    Args:
-      slide_f: The slide file path.
-      scale_factor: downsample factor
-    """
-    pil_img = slide_to_scaled_pil_image(slide_f, scale_factor=scale_factor)[0]
-    pil_img.show()
-
-
 def np_info(np_arr, name=None, elapsed=None, additional_np_stats=False, debug=False):
     """
     Display information (shape, type, max, min, etc) about a NumPy array.
@@ -529,26 +518,3 @@ def get_tissue_centered(slide_path, downsample=10, offset=50):
         tissues.append((tissue, tissue_mask))
 
     return tissues
-
-
-def overlay_mask(
-    img: Union[np.ndarray, Image.Image],
-    mask: Union[np.ndarray, Image.Image],
-    alpha=0.3,
-    max_size=None,
-):
-    import cv2
-
-    mask = np.array(mask)
-    if mask.dtype == np.bool:
-        mask = mask.astype(np.uint8) * 255
-    if img.dtype != np.uint8:
-        if img.max() <= 1.0:
-            img = img * 255
-        img = img.astype(np.uint8)
-    if len(mask.shape) != len(img.shape):
-        mask = np.dstack((mask,) * img.shape[-1])
-    overlay = cv2.addWeighted(np.array(img), 1 - alpha, mask, alpha, 0)
-    if max_size is not None:
-        overlay = resize_max_size(overlay, max_size)
-    return overlay

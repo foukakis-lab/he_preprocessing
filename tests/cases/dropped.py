@@ -9,4 +9,11 @@ NOT_COMPARED = {
     ),
     "generate_tile_cell_mask": "dropped by owner (S27): QuPath tile CSV mask generator",
     "generate_cell_mask": "dropped by owner (S27): QuPath core CSV mask generator",
+    "he_preprocessing.filter.filter.draw_tiles": (
+        "dropped by owner (S28): display belongs in another library"
+    ),
+    "overlay_mask_bool": ("dropped by owner (S28): display belongs in another library"),
+    "overlay_mask_uint8": (
+        "dropped by owner (S28): display belongs in another library"
+    ),
 }
