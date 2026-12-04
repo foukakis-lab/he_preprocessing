@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 import pytest
 
@@ -163,3 +165,66 @@ def test_get_tissue_mask_bad_method(method):
 def test_normalize_per_tissue_area_no_tissue_is_inf():
     white = _readonly(np.full((30, 30, 3), 255, np.uint8))
     assert tissue.normalize_per_tissue_area(white, 5.0) == np.inf
+
+
+def _debug_cases():
+    return {
+        "keep_tile": (
+            lambda t, d: tissue.keep_tile(t, 256, 0.5, 0.2, None, False, d),
+            "Keep tile",
+        ),
+        "bw_histogram": (lambda t, d: tissue.bw_histogram(t, debug=d), "BW Histogram"),
+        "otsu_threshold": (
+            lambda t, d: tissue.otsu_threshold(t, debug=d),
+            "Otsu Threshold",
+        ),
+        "tissue_percent_otsu": (
+            lambda t, d: tissue.tissue_percent_otsu(t, debug=d),
+            "Tissue Percentage Otsu",
+        ),
+        "background_percent_otsu": (
+            lambda t, d: tissue.background_percent_otsu(t, debug=d),
+            "Background Percentage Otsu",
+        ),
+    }
+
+
+@pytest.mark.parametrize("name", list(_debug_cases()))
+def test_debug_logs_label_and_keeps_value(name, caplog):
+    func, label = _debug_cases()[name]
+    tile = _tile(256, 256, seed=3)
+    expected = func(tile, False)
+    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.tissue"):
+        got = func(tile, True)
+    assert np.array_equal(got, expected)
+    assert any(
+        r.levelno == logging.DEBUG and label in r.getMessage() for r in caplog.records
+    )
+
+
+@pytest.mark.parametrize(
+    "func",
+    [
+        tissue.otsu_threshold,
+        tissue.tissue_percent_otsu,
+        tissue.background_percent_otsu,
+    ],
+)
+def test_otsu_functions_leave_readonly_input_unchanged(func):
+    tile = _tile(64, 64, seed=4)
+    before = tile.copy()
+    func(tile)
+    assert np.array_equal(tile, before)
+
+
+def test_tissue_and_background_percent_otsu_sum_to_one():
+    tile = _tile(64, 64, seed=5)
+    total = tissue.tissue_percent_otsu(tile) + tissue.background_percent_otsu(tile)
+    assert total == pytest.approx(1.0)
+
+
+def test_keep_tile_positional_order_with_debug_last():
+    tile = _tile(256, 256, seed=6)
+    assert tissue.keep_tile(tile, 256, 0.5, 0.2, None, False, True) == tissue.keep_tile(
+        tile, 256, 0.5
+    )

@@ -4,6 +4,7 @@ from PIL import Image
 
 from he_preprocessing.imageops import (
     create_mosaic,
+    draw_tiles,
     pad_image,
     replace_pixels,
     resize_img,
@@ -43,3 +44,20 @@ def test_resize_img_ndarray_in_ndarray_out():
     out = resize_img(arr, (16, 8))
     assert isinstance(out, np.ndarray)
     assert out.shape == (8, 16, 3)
+
+
+def test_draw_tiles_draws_into_and_returns_its_input():
+    # Documents the in-place write kept until S26 (S26 changes this).
+    rng = np.random.default_rng(0)
+    img = rng.integers(0, 120, (128, 128, 3), dtype=np.uint8)
+    before = img.copy()
+    out = draw_tiles(img, tile_size=128, tissue_threshold=0.0)
+    assert out is img
+    assert not np.array_equal(img, before)
+
+
+def test_draw_tiles_draws_nothing_without_tissue():
+    img = np.full((128, 128, 3), 255, np.uint8)
+    out = draw_tiles(img, tile_size=128, tissue_threshold=0.5)
+    assert out is img
+    assert (img == 255).all()

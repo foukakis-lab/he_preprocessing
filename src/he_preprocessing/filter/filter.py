@@ -80,7 +80,15 @@ from he_preprocessing.masks.morphology import (  # noqa: F401
     filter_threshold,
     get_microtome_artifact,
 )
+from he_preprocessing.imageops import draw_tiles  # noqa: F401
 from he_preprocessing.normalization.stain_norm import StainNormalizer
+from he_preprocessing.tissue import (  # noqa: F401
+    background_percent_otsu,
+    bw_histogram,
+    keep_tile,
+    otsu_threshold,
+    tissue_percent_otsu,
+)
 from he_preprocessing.utils import image as ut_image
 from he_preprocessing.utils.image import (
     display_img,
@@ -118,203 +126,6 @@ def filter_rag_threshold(
     if debug:
         np_info(result, "RAG Threshold", t.elapsed(), debug=(debug))
     return result
-
-
-def draw_tiles(
-    image, tile_size=128, tissue_threshold=0.5, thickness=3, color=(255, 0, 0)
-):
-    """
-    Function to draw tiles in an image
-    Args:
-        image: Image numpy array
-        tile_size: Size of a tile
-        tissue_threshold: Threshold under which a tile is discarded as it doen't contain enough tissue
-        thickness: thickness of the tile contour
-    Return:
-        Image with tile contours
-    """
-    size = image.shape[:2]
-    _img = image.copy()
-
-    # get current x, y
-    x = size[0]
-    y = size[1]
-
-    left = 0
-    for m in range(math.ceil(x / tile_size)):
-        upper = 0
-        for n in range(math.ceil(y / tile_size)):
-            right = left + tile_size
-            lower = upper + tile_size
-
-            left_chk = min(max(left, 0), x)
-            upper_chk = min(max(upper, 0), y)
-            right_chk = min(right, x)
-            lower_chk = min(lower, y)
-
-            box = (left_chk, upper_chk, right_chk, lower_chk)
-
-            subImg = _img[left_chk:right_chk, upper_chk:lower_chk, :]
-
-            if subImg.shape[0] <= 0 or subImg.shape[1] <= 0:
-                continue
-
-            if keep_tile(np.array(subImg), tile_size, tissue_threshold, pad=False):
-                image = cv.rectangle(
-                    image,
-                    (upper_chk, left_chk),
-                    (lower_chk, right_chk),
-                    color,
-                    thickness,
-                )
-
-            upper += tile_size
-        left += tile_size
-
-    return image
-
-
-def keep_tile(
-    tile,
-    tile_size,
-    tissue_threshold,
-    pens_threshold=0.2,
-    roi_mask=None,
-    pad=False,
-    debug=False,
-):
-    """
-    Determine if a tile should be kept.
-    This filters out tiles based on size and a tissue percentage
-    threshold, using a custom algorithm. If a tile has height &
-    width equal to (tile_size, tile_size), and contains greater
-    than or equal to the given percentage, then it will be kept;
-    otherwise it will be filtered out.
-    Args:
-      tile: Tile is a 3D NumPy array of shape (tile_size, tile_size, channels).
-      tile_size: The width and height of a square tile to be generated.
-      tissue_threshold: Tissue percentage threshold.
-      pens_threshold: Pens percentage threshold.
-      roi_mask: Roi mask to apply to tile before calculating the percentage.
-      debug: Show debug info if True.
-    Returns:
-      A Boolean indicating whether a tile should be kept for future usage.
-    """
-    if debug:
-        t = Timer()
-    check = ut_image.keep_tile(
-        tile, tile_size, tissue_threshold, pens_threshold, roi_mask, pad
-    )
-    if debug:
-        np_info(None, "Keep tile", t.elapsed(), debug=(debug))
-    return check
-
-
-def tissue_percent_otsu(np_img, threshold=None, debug=False):
-    """
-    Determine the percentage of a NumPy array that is tissue.
-
-    Args:
-      np_img: Image as a NumPy array.
-      threshold: Threshold to binarize image.
-      debug: Show debug info if True.
-    Returns:
-      The percentage of the NumPy array that is tissue.
-    """
-    if debug:
-        t = Timer()
-    if threshold is None:
-        threshold = otsu_threshold(np_img, debug=debug)
-
-    np_tile_hist = bw_histogram(np_img, debug=debug)
-    tissue_perc = np.sum(np_tile_hist[:threshold]) / np.sum(np_tile_hist)
-    # tissue_perc = np.round(tissue_perc, decimals=5) if tissue_perc > 0 else 0
-    if debug:
-        np_info(None, "Tissue Percentage Otsu", t.elapsed(), debug=(debug))
-    return tissue_perc
-
-
-def background_percent_otsu(np_img, threshold=None, debug=False):
-    """
-    Determine the percentage of a NumPy array that is not tissue.
-
-    Args:
-      np_img: Image as a NumPy array.
-      threshold: Threshold to binarize image.
-      debug: Show debug info if True.
-    Returns:
-      The percentage of the NumPy array that is not tissue.
-    """
-    if debug:
-        t = Timer()
-    if debug:
-        np_info(None, "Background Percentage Otsu", t.elapsed(), debug=(debug))
-    return 1.0 - tissue_percent_otsu(np_img, threshold, debug=debug)
-
-
-def bw_histogram(np_img, max_value="auto", debug=False):
-    """
-    Get the histogram of the grayscale version of an image
-
-    Args:
-      np_img: Image as a NumPy array.
-      max_value: Maximum value that can be observed in the NumPy image.
-                 Auto means that it will be either 255 if maximum value
-                 is more than 1, otherwise it will be 1. It will be either
-                 255 for 8-bit images or 1 if the image is normalized.
-      debug: Show debug info if True.
-    Returns:
-      histogram
-    """
-    if debug:
-        t = Timer()
-    np_hist = ut_image.bw_histogram(np_img, max_value)
-    if debug:
-        np_info(None, "BW Histogram", t.elapsed(), debug=(debug))
-    return np_hist
-
-
-def otsu_threshold(np_img, debug=False):
-    """
-    Determine the otsu's threshold to binarize the image.
-
-    Args:
-      np_img: Image as a NumPy array.
-      debug: Show debug info if True.
-    Returns:
-      Threshold value.
-    """
-    # heavily inspired by scikit-image otsu implementation
-    # https://github.com/scikit-image/scikit-image/blob/master/skimage/filters/thresholding.py#L237
-    if debug:
-        t = Timer()
-    np_hist = bw_histogram(np_img, debug=debug)
-
-    bins = np.arange(256)
-
-    # class probabilities for all possible thresholds
-    w1 = np.cumsum(np_hist)
-    w2 = np.cumsum(np_hist[::-1])[::-1]
-
-    # class means for all possible thresholds
-    # https://stackoverflow.com/questions/26248654/how-to-return-0-with-divide-by-zero
-    a1 = np.cumsum(np_hist * bins)
-    mean1 = np.divide(a1, w1, out=np.zeros_like(a1), where=w1 != 0)
-
-    a2 = np.cumsum((np_hist * bins)[::-1])
-    mean2 = np.divide(a2, w2[::-1], out=np.zeros_like(a2), where=w2 != 0)[::-1]
-
-    # Clip ends to align class 1 and class 2 variables:
-    # The last value of ``weight1``/``mean1`` should pair with zero values in
-    # ``weight2``/``mean2``, which do not exist.
-    variance12 = w1[:-1] * w2[1:] * (mean1[:-1] - mean2[1:]) ** 2
-    # print(variance12)
-
-    idx = np.argmax(variance12)
-    otsu_th = bins[:-1][idx]
-    if debug:
-        np_info(None, "Otsu Threshold", t.elapsed(), debug=(debug))
-    return otsu_th
 
 
 def generate_tile_cell_mask(img_path, out_path, debug=False):

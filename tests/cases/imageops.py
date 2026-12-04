@@ -8,6 +8,7 @@ from reftools.cases import RefCase
 from he_preprocessing import imageops
 
 _I = "he_preprocessing.utils.image."
+_F = "he_preprocessing.filter.filter."
 
 
 def _resize_pil(images, name):
@@ -211,5 +212,25 @@ SYNTHETIC = [
         "gray",
         None,
         lambda images, name: _build_stack(images, name, True),
+    ),
+    RefCase(
+        _F + "draw_tiles",
+        "default",
+        inputs.HEAVY,
+        lambda images, name: imageops.draw_tiles(images[name]),
+        writable_input=True,
+    ),
+    RefCase(
+        _F + "draw_tiles",
+        "t64_thr0.3_th1_green",
+        inputs.HEAVY,
+        lambda images, name: imageops.draw_tiles(
+            images[name],
+            tile_size=64,
+            tissue_threshold=0.3,
+            thickness=1,
+            color=(0, 255, 0),
+        ),
+        writable_input=True,
     ),
 ]

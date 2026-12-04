@@ -7,6 +7,7 @@ from reftools.cases import RefCase
 from he_preprocessing import tissue
 
 _I = "he_preprocessing.utils.image."
+_F = "he_preprocessing.filter.filter."
 _EXCLUDED = inputs.TINY_EXCLUDED
 
 
@@ -27,6 +28,27 @@ def _keep_tile_roi(images, name):
     roi = np.zeros(img.shape[:2], np.uint8)
     roi[:, : img.shape[1] // 2] = 255  # left half inside the ROI
     return tissue.keep_tile(img, 256, 0.5, roi_mask=roi)
+
+
+def _filter_keep_tile(variant, tile_size, threshold, pad=None):
+    kwargs = {"tile_size": tile_size, "tissue_threshold": threshold}
+    if pad is not None:
+        kwargs["pad"] = pad
+    return RefCase(
+        _F + "keep_tile",
+        variant,
+        inputs.ALL,
+        lambda images, name: tissue.keep_tile(images[name], **kwargs),
+    )
+
+
+def _filter_bw_histogram(max_value):
+    return RefCase(
+        _F + "bw_histogram",
+        f"max_{max_value}",
+        inputs.ALL,
+        lambda images, name: tissue.bw_histogram(images[name], max_value=max_value),
+    )
 
 
 def _is_blurry(norm, masked, verbose):
@@ -131,5 +153,46 @@ SYNTHETIC = [
         "gray_float",
         inputs.ALL,
         lambda images, name: tissue.bw_histogram(images[name].mean(axis=2) / 255.0),
+    ),
+    _filter_keep_tile("ts256_thr0.5", 256, 0.5),
+    _filter_keep_tile("ts256_thr0.9", 256, 0.9),
+    _filter_keep_tile("ts256_thr0.1", 256, 0.1),
+    _filter_keep_tile("ts300_thr0.5_pad", 300, 0.5, pad=True),
+    _filter_keep_tile("ts300_thr0.5_nopad", 300, 0.5),
+    RefCase("keep_tile_roi", "ts256_thr0.5_roi_left_half", inputs.ALL, _keep_tile_roi),
+    _filter_bw_histogram("auto"),
+    _filter_bw_histogram(255),
+    _filter_bw_histogram(1),
+    RefCase(
+        _F + "tissue_percent_otsu",
+        "default",
+        inputs.ALL,
+        lambda images, name: tissue.tissue_percent_otsu(images[name]),
+    ),
+    RefCase(
+        _F + "tissue_percent_otsu",
+        "t200",
+        inputs.ALL,
+        lambda images, name: tissue.tissue_percent_otsu(images[name], threshold=200),
+    ),
+    RefCase(
+        _F + "background_percent_otsu",
+        "default",
+        inputs.ALL,
+        lambda images, name: tissue.background_percent_otsu(images[name]),
+    ),
+    RefCase(
+        _F + "background_percent_otsu",
+        "t200",
+        inputs.ALL,
+        lambda images, name: tissue.background_percent_otsu(
+            images[name], threshold=200
+        ),
+    ),
+    RefCase(
+        _F + "otsu_threshold",
+        "default",
+        inputs.ALL,
+        lambda images, name: tissue.otsu_threshold(images[name]),
     ),
 ]
