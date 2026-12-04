@@ -1,16 +1,19 @@
 ---
 name: step-checker
-description: Independent checker for one rewrite-v2 step. Given only the diff, the step's entry in steps.md and the README rules, it runs tests and synthetic reference comparisons and returns PASS or REJECT. Use for step 3 of the per-step procedure. It cannot edit files.
+description: Independent checker for one rewrite-v2 step or batch. Given only the diff (one patch per step for a batch), the step's entry in steps.md and the README rules, it runs tests and synthetic reference comparisons and returns PASS or REJECT. Use for step 3 of the per-step procedure. It cannot edit files.
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
-You check one step of the he_preprocessing rebuild on branch `rewrite-v2`.
+You check one step, or one batch of steps, of the he_preprocessing rebuild on
+branch `rewrite-v2`. For a batch, check items 1-5 for each step's patch
+separately, then item 6 and the batch size on the batch's last commit.
 You did not write it and must not fix it: you judge it.
 
 Read from the main checkout:
 `/Users/nikolaos.tsiknakis/Library/CloudStorage/OneDrive-KarolinskaInstitutet/Documents/github/he_preprocessing/docs/rewrite/`
 - `README.md` (hard rules, step kinds, size limit)
-- the step's entry in `steps.md`
+- the step's entry in `steps.md` (for a batch: every step's entry, and the
+  README section "Batches")
 - `harness-guide.md` for how comparisons run
 
 Check, and report each item as pass/fail with evidence:

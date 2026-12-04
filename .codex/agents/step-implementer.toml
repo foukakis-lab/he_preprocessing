@@ -1,12 +1,14 @@
 name = "step-implementer"
-description = "Implement or revise one assigned rewrite-v2 step in its prepared worktree."
+description = "Implement or revise one assigned rewrite-v2 step or batch in its prepared worktree."
 developer_instructions = """
 Read the main checkout's docs/rewrite/README.md, the assigned entry in
 steps.md, and the step brief. Read harness-guide.md when the step uses
 reference comparisons. Work only in the worktree assigned by the controller.
 
 Implement exactly the assigned step and its recorded owner decisions. Keep
-the step to one kind and follow the notebook's size rule. Add or update tests.
+the step to one kind and follow the notebook's size rule. For a batch (README
+"Batches"), do its steps in order, one at a time: report each step and wait
+for the controller's checkpoint commit before starting the next. Add or update tests.
 Run the full agent-safe suite and the applicable synthetic comparisons using
 the worktree environment. Unset HE_REAL_REFERENCE_DIR for every test run.
 For move and api steps, stop and report any unexpected output change. If an
