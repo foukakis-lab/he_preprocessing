@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 from dotmap import DotMap
+from pen_upstream import UPSTREAM, boundary_grid, pen_mask
 
 from he_preprocessing.qc.cells import (
     check_cell_in_tile,
@@ -70,6 +71,25 @@ def test_pen_percent_does_not_modify_input():
     before = img.copy()
     pen_percent(img, "red")
     assert np.array_equal(img, before)
+
+
+@pytest.mark.parametrize("color", list(UPSTREAM))
+def test_pens_rgb_equals_upstream(color):
+    assert PENS_RGB[color] == UPSTREAM[color]
+
+
+@pytest.mark.parametrize("color", list(UPSTREAM))
+def test_pen_percent_matches_upstream_thresholds_on_boundary_grid(color):
+    grid = boundary_grid(color)
+    assert pen_percent(grid, color) == pytest.approx(pen_mask(grid, color).mean())
+
+
+def test_pen_percent_blue_ignores_pixel_only_the_old_range_caught():
+    # (100, 200, 220) satisfied only the old (145, 210, 210): upstream has
+    # (145, 180, 210), and no other blue triple matches it.
+    img = np.full((10, 10, 3), (100, 200, 220), dtype=np.uint8)
+    assert not pen_mask(img, "blue").any()
+    assert pen_percent(img, "blue") == 0.0
 
 
 def test_get_tile_coords_int():

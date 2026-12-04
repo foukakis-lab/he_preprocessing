@@ -172,13 +172,6 @@ def filter_green_pen(
         )
         & filter_green(
             rgb,
-            red_upper_thresh=10,
-            green_lower_thresh=10,
-            blue_lower_thresh=0,
-            debug=debug,
-        )
-        & filter_green(
-            rgb,
             red_upper_thresh=20,
             green_lower_thresh=30,
             blue_lower_thresh=20,

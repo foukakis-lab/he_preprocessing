@@ -2,6 +2,7 @@ import logging
 
 import numpy as np
 import pytest
+from pen_upstream import UPSTREAM, boundary_grid, pen_mask
 
 from he_preprocessing import masks
 
@@ -287,3 +288,29 @@ def test_pen_filters_output_types_and_shape(label):
     assert set(np.unique(u)) <= {0, 255}
     assert np.array_equal(f, b.astype(float))
     assert np.array_equal(u, b.astype(np.uint8) * 255)
+
+
+# --- pen thresholds equal upstream deep-histopath (S23b) ---
+
+_PEN_FILTERS_BY_COLOR = {
+    "red": masks.filter_red_pen,
+    "green": masks.filter_green_pen,
+    "blue": masks.filter_blue_pen,
+}
+
+
+@pytest.mark.parametrize("color", list(UPSTREAM))
+def test_pen_filter_matches_upstream_thresholds_on_boundary_grid(color):
+    grid = boundary_grid(color)
+    assert len(grid) > 1000
+    out = _PEN_FILTERS_BY_COLOR[color](grid)
+    assert np.array_equal(out, ~pen_mask(grid, color))
+    assert (~out).any() and out.any()
+
+
+def test_filter_green_pen_keeps_pixel_only_the_removed_threshold_caught():
+    # (5, 20, 50) satisfies only the removed (10, 10, 0) triple: r < 10, g > 10,
+    # b > 0; every upstream green triple needs g > 30.
+    img = _px((5, 20, 50))
+    assert not pen_mask(img, "green").any()
+    assert masks.filter_green_pen(img).tolist() == [[True]]
