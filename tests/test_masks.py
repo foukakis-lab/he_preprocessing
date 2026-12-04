@@ -1,4 +1,5 @@
 import logging
+import warnings
 
 import numpy as np
 import pytest
@@ -314,3 +315,185 @@ def test_filter_green_pen_keeps_pixel_only_the_removed_threshold_caught():
     img = _px((5, 20, 50))
     assert not pen_mask(img, "green").any()
     assert masks.filter_green_pen(img).tolist() == [[True]]
+
+
+# --- threshold, morphology and segmentation filters (S24) ---
+
+_MORPH_CALLS = {
+    "Threshold": lambda img, **kw: masks.filter_threshold(img, 100, **kw),
+    "Remove Small Objs": lambda img, **kw: masks.filter_remove_small_objects(
+        img > 100, min_size=4, **kw
+    ),
+    "Remove Small Holes": lambda img, **kw: masks.filter_remove_small_holes(
+        img > 100, min_size=4, **kw
+    ),
+    "Hysteresis Threshold": lambda img, **kw: masks.filter_hysteresis_threshold(
+        img, **kw
+    ),
+    "Otsu Threshold": lambda img, **kw: masks.filter_otsu_threshold(img, **kw),
+    "Otsu Local Threshold": lambda img, **kw: masks.filter_local_otsu_threshold(
+        img, **kw
+    ),
+    "Entropy": lambda img, **kw: masks.filter_entropy(img, **kw),
+    "Canny Edges": lambda img, **kw: masks.filter_canny(img, **kw),
+}
+
+
+@pytest.fixture
+def gray_img():
+    # writable: skimage rank filters (entropy, local Otsu) reject read-only input
+    rng = np.random.default_rng(3)
+    return rng.integers(0, 256, (16, 16), dtype=np.uint8)
+
+
+@pytest.mark.parametrize("label", list(_MORPH_CALLS))
+@pytest.mark.parametrize("output_type", ["bool", "float", "uint8"])
+def test_morphology_filters_do_not_modify_input(gray_img, label, output_type):
+    before = gray_img.copy()
+    out = _MORPH_CALLS[label](gray_img, output_type=output_type)
+    assert np.array_equal(gray_img, before)
+    assert out.shape == gray_img.shape
+
+
+def test_kmeans_and_microtome_do_not_modify_input():
+    rng = np.random.default_rng(4)
+    img = _readonly(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8))
+    before = img.copy()
+    masks.filter_kmeans_segmentation(img, n_segments=10)
+    masks.get_microtome_artifact(img)
+    assert np.array_equal(img, before)
+
+
+_DEBUG_CALLS = {
+    **_MORPH_CALLS,
+    "K-Means Segmentation": lambda img, **kw: masks.filter_kmeans_segmentation(
+        np.dstack([img] * 3), n_segments=10, **kw
+    ),
+    "Mask RGB": lambda img, **kw: masks.get_microtome_artifact(
+        np.dstack([img] * 3), **kw
+    ),
+}
+
+
+@pytest.mark.parametrize("label", list(_DEBUG_CALLS))
+def test_morphology_filters_debug_logs_and_matches(gray_img, label, caplog):
+    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.morphology"):
+        got = _DEBUG_CALLS[label](gray_img, debug=True)
+    assert any(
+        r.levelno == logging.DEBUG
+        and r.name == "he_preprocessing.masks.morphology"
+        and label in r.getMessage()
+        for r in caplog.records
+    )
+    assert np.array_equal(got, _DEBUG_CALLS[label](gray_img, debug=False))
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Threshold",
+        "Remove Small Holes",
+        "Hysteresis Threshold",
+        "Otsu Threshold",
+        "Entropy",
+        "Canny Edges",
+    ],
+)
+def test_binary_filters_output_types(gray_img, label):
+    call = _MORPH_CALLS[label]
+    as_bool = call(gray_img, output_type="bool")
+    as_float = call(gray_img, output_type="float")
+    as_uint8 = call(gray_img, output_type="uint8")
+    assert as_bool.dtype == bool
+    assert as_float.dtype == np.float64
+    assert as_uint8.dtype == np.uint8
+    assert np.array_equal(as_float, as_bool.astype(float))
+    assert np.array_equal(as_uint8, as_bool.astype(np.uint8) * 255)
+
+
+def test_remove_small_objects_output_types_without_retry():
+    mask = np.zeros((20, 20), bool)
+    mask[:3, :3] = True
+    out = {
+        ot: masks.filter_remove_small_objects(
+            mask, min_size=4, avoid_overmask=False, output_type=ot
+        )
+        for ot in ("bool", "float", "uint8")
+    }
+    assert out["bool"].dtype == bool
+    assert out["float"].dtype == np.float64
+    assert out["uint8"].dtype == np.uint8
+    assert np.array_equal(out["uint8"], out["bool"].astype(np.uint8) * 255)
+
+
+def test_remove_small_objects_retry_converts_twice_quirk():
+    # Old quirk, ported as is: the overmask retry already returns the converted
+    # array, and the outer level converts it again (uint8: 255 * 255 wraps to 1).
+    # The result depends on the retry depth (each level converts once more).
+    mask = np.zeros((20, 20), bool)
+    mask[:2, :3] = True  # 6 px, 98.5 % masked: the retry keeps running
+    as_bool = masks.filter_remove_small_objects(mask, min_size=5, output_type="bool")
+    assert as_bool.sum() == 6
+    got = masks.filter_remove_small_objects(mask, min_size=5, output_type="uint8")
+    assert got.dtype == np.uint8
+    assert set(np.unique(got)) == {0, 1}  # 255 * 255 wraps to 1
+
+
+def test_local_otsu_returns_threshold_values_quirk():
+    # Old quirk, ported as is: the local Otsu threshold values are returned and
+    # never compared with the image; "uint8" multiplies uint8 values by 255.
+    rng = np.random.default_rng(5)
+    img = rng.integers(0, 256, (16, 16), dtype=np.uint8)
+    as_bool = masks.filter_local_otsu_threshold(img, output_type="bool")
+    as_float = masks.filter_local_otsu_threshold(img, output_type="float")
+    as_uint8 = masks.filter_local_otsu_threshold(img, output_type="uint8")
+    assert as_bool.dtype == np.uint8  # not bool
+    assert as_bool.max() > 1
+    assert as_float.dtype == np.float64
+    assert np.array_equal(as_float, as_bool.astype(float))
+    assert np.array_equal(as_uint8, as_bool * np.uint8(255))  # wraps
+
+
+def _square_mask(size):
+    mask = np.zeros((30, 30), bool)
+    mask.flat[:size] = True  # one connected object of `size` px (row 0 and 1)
+    return mask
+
+
+@pytest.mark.parametrize(
+    ("size", "min_size", "kept"),
+    [(50, 50, True), (49, 50, False), (188, 187.5, True), (187, 187.5, False)],
+)
+def test_remove_small_objects_boundary(size, min_size, kept):
+    out = masks.filter_remove_small_objects(
+        _square_mask(size), min_size=min_size, avoid_overmask=False, output_type="bool"
+    )
+    assert out.sum() == (size if kept else 0)
+
+
+@pytest.mark.parametrize(
+    ("size", "min_size", "filled"),
+    [(50, 50, False), (49, 50, True), (188, 187.5, False), (187, 187.5, True)],
+)
+def test_remove_small_holes_boundary(size, min_size, filled):
+    mask = np.ones((30, 30), bool)
+    mask.flat[30 * 5 : 30 * 5 + size] = False  # a hole of `size` px
+    out = masks.filter_remove_small_holes(mask, min_size=min_size, output_type="bool")
+    assert out.all() == filled
+
+
+def test_small_object_and_hole_filters_raise_no_deprecation_warning():
+    mask = _square_mask(60)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        masks.filter_remove_small_objects(mask, avoid_overmask=False)
+        masks.filter_remove_small_holes(mask)
+    assert not [w for w in caught if issubclass(w.category, FutureWarning)]
+
+
+def test_get_microtome_artifact_returns_uint8_mask():
+    rng = np.random.default_rng(6)
+    img = rng.integers(0, 256, (24, 40, 3), dtype=np.uint8)
+    out = masks.get_microtome_artifact(img)
+    assert out.dtype == np.uint8
+    assert out.shape == (24, 40)

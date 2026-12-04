@@ -8,6 +8,7 @@ from he_preprocessing import masks
 
 _I = "he_preprocessing.utils.image."
 _F = "he_preprocessing.filter.filter."
+_OT = ("bool", "float", "uint8")
 
 
 def _mask_rgb(images, name, background=None, mask3=False):
@@ -166,4 +167,145 @@ SYNTHETIC = [
         for fn in ("filter_red_pen", "filter_green_pen", "filter_blue_pen")
         for ot in ("bool", "float", "uint8")
     ],
+    # threshold, morphology and segmentation filters (S24)
+    *[
+        RefCase(
+            "filter_threshold",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_threshold(
+                inputs.gray_u8(images[name]), 100, output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    *[
+        RefCase(
+            "filter_remove_small_objects",
+            "min3000_" + ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_remove_small_objects(
+                inputs.gray_mask(images[name]), output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    RefCase(
+        "filter_remove_small_objects",
+        "min100_uint8",
+        inputs.ALL,
+        lambda images, name: masks.filter_remove_small_objects(
+            inputs.gray_mask(images[name]), min_size=100
+        ),
+    ),
+    RefCase(
+        "filter_remove_small_objects",
+        "min3000_no_overmask_uint8",
+        inputs.ALL,
+        lambda images, name: masks.filter_remove_small_objects(
+            inputs.gray_mask(images[name]), avoid_overmask=False
+        ),
+    ),
+    *[
+        RefCase(
+            "filter_remove_small_holes",
+            "min3000_" + ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_remove_small_holes(
+                inputs.gray_mask(images[name]), output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    RefCase(
+        "filter_remove_small_holes",
+        "min50_uint8",
+        inputs.ALL,
+        lambda images, name: masks.filter_remove_small_holes(
+            inputs.gray_mask(images[name]), min_size=50
+        ),
+    ),
+    *[
+        RefCase(
+            "filter_hysteresis_threshold",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_hysteresis_threshold(
+                inputs.gray_u8(images[name]), output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    *[
+        RefCase(
+            "filter_otsu_threshold",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_otsu_threshold(
+                inputs.gray_u8(images[name]), output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    *[
+        RefCase(
+            _F + "filter_local_otsu_threshold",
+            ot,
+            inputs.HEAVY,
+            lambda images, name, ot=ot: masks.filter_local_otsu_threshold(
+                images[name], output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    *[
+        RefCase(
+            _F + "filter_entropy",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_entropy(
+                images[name], output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    *[
+        RefCase(
+            _F + "filter_canny",
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot: masks.filter_canny(
+                images[name], output_type=ot
+            ),
+        )
+        for ot in _OT
+    ],
+    RefCase(
+        _F + "filter_canny",
+        "s2_lo10_hi30_uint8",
+        inputs.ALL,
+        lambda images, name: masks.filter_canny(
+            images[name], sigma=2, low_threshold=10, high_threshold=30
+        ),
+    ),
+    RefCase(
+        _F + "filter_kmeans_segmentation",
+        "default",
+        inputs.ALL,
+        lambda images, name: masks.filter_kmeans_segmentation(images[name]),
+    ),
+    RefCase(
+        _F + "filter_kmeans_segmentation",
+        "c20_n100",
+        inputs.ALL,
+        lambda images, name: masks.filter_kmeans_segmentation(
+            images[name], compactness=20, n_segments=100
+        ),
+    ),
+    RefCase(
+        _F + "get_microtome_artifact",
+        "default",
+        inputs.ALL,
+        lambda images, name: masks.get_microtome_artifact(images[name]),
+    ),
 ]
