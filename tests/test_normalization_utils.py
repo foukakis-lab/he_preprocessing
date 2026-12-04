@@ -77,3 +77,63 @@ def test_notwhite_mask_uses_strict_threshold() -> None:
 )
 def test_sign(value: float, expected: int | None) -> None:
     assert utils.sign(x=value) is expected
+
+
+@pytest.mark.parametrize("lamda", [0.0, 0.01, 0.1])
+@pytest.mark.parametrize(
+    "stains",
+    [
+        [[0.65, 0.7, 0.29], [0.07, 0.99, 0.11]],
+        [[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]],
+        [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0]],
+        [[1.0, 2.0, 3.0], [-1.0, -2.0, -3.0]],
+        [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]],
+        [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+    ],
+)
+def test_get_concentrations_satisfies_kkt(
+    stains: list[list[float]], lamda: float
+) -> None:
+    rng = np.random.default_rng(42)
+    image = rng.integers(0, 256, (16, 16, 3), dtype=np.uint8)
+    matrix = np.array(stains)
+    image.setflags(write=False)
+    matrix.setflags(write=False)
+
+    concentrations = utils.get_concentrations(I=image, stain_matrix=matrix, lamda=lamda)
+    optical_density = utils.RGB_to_OD(image).reshape(-1, 3)
+    gradient = (concentrations @ matrix - optical_density) @ matrix.T + lamda
+
+    assert concentrations.shape == (256, 2)
+    assert np.all(concentrations >= 0)
+    assert np.all(gradient >= -1e-12)
+    np.testing.assert_allclose(gradient * concentrations, 0, atol=1e-12)
+
+
+def test_get_concentrations_selects_all_four_active_sets() -> None:
+    image = np.array([[[255, 255, 255], [64, 255, 255], [255, 64, 255], [64, 64, 255]]])
+    stains = np.eye(2, 3)
+
+    concentrations = utils.get_concentrations(image, stains, lamda=0.1, numThreads=8)
+
+    active = -np.log(64 / 255) - 0.1
+    np.testing.assert_allclose(
+        concentrations, [[0, 0], [active, 0], [0, active], [active, active]]
+    )
+
+
+@pytest.mark.parametrize("shape", [(3, 2), (3,), (3, 3)])
+def test_get_concentrations_rejects_bad_stain_shape(shape: tuple[int, ...]) -> None:
+    with pytest.raises(ValueError, match=r"shape \(2, 3\)"):
+        utils.get_concentrations(np.ones((1, 1, 3), dtype=np.uint8), np.ones(shape))
+
+
+def test_get_concentrations_uses_second_of_identical_stains() -> None:
+    image = np.array([[[0, 0, 0], [255, 255, 255]]], dtype=np.uint8)
+    stain = np.full(3, 1 / np.sqrt(3))
+    stains = np.stack((stain, stain))
+
+    concentrations = utils.get_concentrations(image, stains)
+
+    expected = utils.RGB_to_OD(image)[0, 0] @ stain - 0.01
+    np.testing.assert_allclose(concentrations, [[0, expected], [0, 0]])

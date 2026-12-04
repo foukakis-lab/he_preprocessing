@@ -68,3 +68,56 @@ def sign(x: float) -> int | None:
     elif x == 0:
         return 0
     return None
+
+
+def get_concentrations(
+    I: np.ndarray,  # noqa: E741
+    stain_matrix: np.ndarray,
+    lamda: float = 0.01,
+    numThreads: int = 1,
+) -> np.ndarray:
+    """Return two nonnegative stain concentrations per pixel.
+
+    Minimize half the squared error in optical density plus lamda times the
+    sum of concentrations. The numThreads argument is retained for compatibility.
+    """
+    stains = np.asarray(stain_matrix, dtype=np.float64)
+    if stains.shape != (2, 3):
+        raise ValueError("stain_matrix must have shape (2, 3)")
+
+    optical_density = RGB_to_OD(I).reshape(-1, 3)
+    shifted = optical_density @ stains.T - lamda
+    squared_norms = np.sum(stains * stains, axis=1)
+
+    # A single active stain reduces the objective by shifted * concentration / 2.
+    # This includes the all-zero solution when neither one-stain fit improves it.
+    single = np.divide(
+        np.maximum(shifted, 0),
+        squared_norms,
+        out=np.zeros_like(shifted),
+        where=squared_norms > 0,
+    )
+    improvement = shifted * single
+    best = np.argmax(improvement, axis=1)
+    first, second = stains
+    if np.array_equal(first, second):
+        # SPAMS selects the second stain for this non-unique minimizer.
+        tied = (improvement[:, 1] > 0) & (improvement[:, 0] == improvement[:, 1])
+        best[tied] = 1
+    result = np.zeros_like(shifted)
+    row = np.arange(len(result))
+    result[row, best] = single[row, best]
+
+    # The dual basis gives the two-active stationary point. The squared cross
+    # product is the Gram determinant without subtracting nearly equal norms.
+    # If the basis is singular, a minimizer is already on an axis.
+    cross = np.cross(first, second)
+    determinant = cross @ cross
+    if determinant > 0:
+        dual = np.stack((np.cross(second, cross), np.cross(cross, first)))
+        dual /= determinant
+        both = optical_density @ dual.T - lamda * (dual @ dual.sum(axis=0))
+        feasible = np.all(both >= 0, axis=1)
+        result[feasible] = both[feasible]
+
+    return result

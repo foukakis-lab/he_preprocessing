@@ -7,6 +7,7 @@ from reftools.cases import RefCase
 from he_preprocessing.normalization import utils
 
 _U = "he_preprocessing.normalization.stain_utils."
+_RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
 
 
 def _standardize_brightness(images, name, **kwargs):
@@ -24,6 +25,18 @@ def _normalize_rows(_images, _name):
 
 
 SYNTHETIC = [
+    RefCase(
+        "get_concentrations",
+        "ruifrok",
+        inputs.HEAVY,
+        lambda i, n: utils.get_concentrations(i[n], _RUIFROK_HE),
+    ),
+    RefCase(
+        "get_concentrations",
+        "ruifrok_lamda0.1",
+        inputs.HEAVY,
+        lambda i, n: utils.get_concentrations(i[n], _RUIFROK_HE, lamda=0.1),
+    ),
     RefCase(
         _U + "standardize_brightness", "default", inputs.HEAVY, _standardize_brightness
     ),
