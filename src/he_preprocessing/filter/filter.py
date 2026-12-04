@@ -74,7 +74,6 @@ from he_preprocessing.masks.morphology import (  # noqa: F401
     filter_entropy,
     filter_hysteresis_threshold,
     filter_kmeans_segmentation,
-    filter_local_otsu_threshold,
     filter_otsu_threshold,
     filter_remove_small_holes,
     filter_remove_small_objects,

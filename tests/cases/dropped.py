@@ -3,4 +3,8 @@
 NOT_COMPARED = {
     "locate_file": "dropped by owner (Q5): locate_file removed, not ported",
     "locate_file_nomatch": "dropped by owner (Q5): locate_file removed, not ported",
+    "he_preprocessing.filter.filter.filter_local_otsu_threshold": (
+        "dropped by owner (2026-12-04): returned the local Otsu threshold map, "
+        "never a mask; unused"
+    ),
 }

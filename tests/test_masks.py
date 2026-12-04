@@ -331,9 +331,6 @@ _MORPH_CALLS = {
         img, **kw
     ),
     "Otsu Threshold": lambda img, **kw: masks.filter_otsu_threshold(img, **kw),
-    "Otsu Local Threshold": lambda img, **kw: masks.filter_local_otsu_threshold(
-        img, **kw
-    ),
     "Entropy": lambda img, **kw: masks.filter_entropy(img, **kw),
     "Canny Edges": lambda img, **kw: masks.filter_canny(img, **kw),
 }
@@ -453,21 +450,6 @@ def test_remove_small_objects_retry_converts_output_once(levels):
     assert np.array_equal(out["uint8"], out["bool"].astype(np.uint8) * 255)
     assert out["float"].dtype == np.float64
     assert np.array_equal(out["float"], out["bool"].astype(float))
-
-
-def test_local_otsu_returns_threshold_values_quirk():
-    # Old quirk, ported as is: the local Otsu threshold values are returned and
-    # never compared with the image; "uint8" multiplies uint8 values by 255.
-    rng = np.random.default_rng(5)
-    img = rng.integers(0, 256, (16, 16), dtype=np.uint8)
-    as_bool = masks.filter_local_otsu_threshold(img, output_type="bool")
-    as_float = masks.filter_local_otsu_threshold(img, output_type="float")
-    as_uint8 = masks.filter_local_otsu_threshold(img, output_type="uint8")
-    assert as_bool.dtype == np.uint8  # not bool
-    assert as_bool.max() > 1
-    assert as_float.dtype == np.float64
-    assert np.array_equal(as_float, as_bool.astype(float))
-    assert np.array_equal(as_uint8, as_bool * np.uint8(255))  # wraps
 
 
 def _square_mask(size):

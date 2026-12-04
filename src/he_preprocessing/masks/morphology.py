@@ -279,48 +279,6 @@ def filter_otsu_threshold(
     return otsu
 
 
-def filter_local_otsu_threshold(
-    np_img: np.ndarray,
-    disk_size: int = 3,
-    output_type: str = "uint8",
-    debug: bool = False,
-) -> np.ndarray:
-    """
-    Compute local Otsu threshold for each pixel and return binary image based on
-    pixels being less than the local Otsu threshold.
-
-    Args:
-      np_img: Image as a NumPy array.
-      disk_size: Radius of the disk structuring element used to compute the Otsu
-        threshold for each pixel.
-      output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
-    Returns:
-      NumPy array (bool, float, or uint8) where local Otsu threshold values have
-      been applied to original image.
-    """
-    if debug:
-        start = time.perf_counter()
-    if np_img.shape[-1] == 3:
-        np_img = filter_rgb_to_grayscale(np_img)
-    local_otsu = sk_filters.rank.otsu(np_img, sk_morphology.disk(disk_size))
-    if output_type == "bool":
-        pass
-    elif output_type == "float":
-        local_otsu = local_otsu.astype(float)
-    else:
-        local_otsu = local_otsu.astype("uint8") * 255
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Otsu Local Threshold: shape=%s dtype=%s (%.3f s)",
-            local_otsu.shape,
-            local_otsu.dtype,
-            elapsed,
-        )
-    return local_otsu
-
-
 def filter_entropy(
     np_img: np.ndarray,
     neighborhood: int = 9,

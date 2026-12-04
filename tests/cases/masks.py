@@ -249,17 +249,6 @@ SYNTHETIC = [
     ],
     *[
         RefCase(
-            _F + "filter_local_otsu_threshold",
-            ot,
-            inputs.HEAVY,
-            lambda images, name, ot=ot: masks.filter_local_otsu_threshold(
-                images[name], output_type=ot
-            ),
-        )
-        for ot in _OT
-    ],
-    *[
-        RefCase(
             _F + "filter_entropy",
             ot,
             inputs.ALL,
