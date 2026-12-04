@@ -8,12 +8,19 @@ Use with python via e.g https://anaconda.org/conda-forge/python-spams
 
 from __future__ import division
 import numpy as np
-import cv2 as cv
 import spams
 import matplotlib.pyplot as plt
-from he_preprocessing.utils.image import is_uint8_image
 from he_preprocessing.imageops import build_stack  # noqa: F401
 from he_preprocessing.io import read_image  # noqa: F401
+from he_preprocessing.normalization.utils import (  # noqa: F401
+    OD_to_RGB,
+    RGB_to_OD,
+    normalize_rows,
+    notwhite_mask,
+    remove_zeros,
+    sign,
+    standardize_brightness,
+)
 
 
 def show_colors(C):
@@ -81,96 +88,6 @@ def patch_grid(ims, width=5, sub_sample=None, rand=False, save_name=None):
     if save_name is not None:
         plt.savefig(save_name)
     plt.show()
-
-
-######################################
-
-
-def standardize_brightness(I, percentile=None):
-    """
-    :param I:
-    :param percentile:
-    :return:
-    """
-    assert is_uint8_image(I), "Image should be RGB uint8."
-
-    I_LAB = cv.cvtColor(I, cv.COLOR_RGB2LAB)
-    L_float = I_LAB[:, :, 0].astype(float)
-
-    if percentile is None:
-        p = np.percentile(L_float, 95)
-    else:
-        p = percentile
-
-    I_LAB[:, :, 0] = np.clip(255 * L_float / p, 0, 255).astype(np.uint8)
-    I = cv.cvtColor(I_LAB, cv.COLOR_LAB2RGB)
-
-    return I, p
-
-
-def remove_zeros(I):
-    """
-    Remove zeros, replace with 1's.
-    :param I: uint8 array
-    :return:
-    """
-    mask = I == 0
-    I[mask] = 1
-    return I
-
-
-def RGB_to_OD(I):
-    """
-    Convert from RGB to optical density
-    :param I:
-    :return:
-    """
-    I = remove_zeros(I)
-    return -1 * np.log(I / 255)
-
-
-def OD_to_RGB(OD):
-    """
-    Convert from optical density to RGB
-    :param OD:
-    :return:
-    """
-    return (255 * np.exp(-1 * OD)).astype(np.uint8)
-
-
-def normalize_rows(A):
-    """
-    Normalize rows of an array
-    :param A:
-    :return:
-    """
-    return A / np.linalg.norm(A, axis=1)[:, None]
-
-
-def notwhite_mask(I, thresh=0.8):
-    """
-    Get a binary mask where true denotes 'not white'
-    :param I:
-    :param thresh:
-    :return:
-    """
-    I_LAB = cv.cvtColor(I, cv.COLOR_RGB2LAB)
-    L = I_LAB[:, :, 0] / 255.0
-    return L < thresh
-
-
-def sign(x):
-    """
-    Returns the sign of x
-    :param x:
-    :return:
-    """
-    if x > 0:
-        return +1
-    elif x < 0:
-        return -1
-    elif x == 0:
-        return 0
 
 
 def get_concentrations(I, stain_matrix, lamda=0.01, numThreads=1):
