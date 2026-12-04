@@ -153,4 +153,17 @@ SYNTHETIC = [
         inputs.HEAVY,
         lambda images, name: masks.filter_grays(images[name]),
     ),
+    # pen mask filters (S23)
+    *[
+        RefCase(
+            _F + fn,
+            ot,
+            inputs.ALL,
+            lambda images, name, ot=ot, fn=fn: getattr(masks, fn)(
+                images[name], output_type=ot
+            ),
+        )
+        for fn in ("filter_red_pen", "filter_green_pen", "filter_blue_pen")
+        for ot in ("bool", "float", "uint8")
+    ],
 ]

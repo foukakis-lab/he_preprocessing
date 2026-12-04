@@ -225,3 +225,65 @@ def test_filter_green_channel_output_converted_once():
     assert set(np.unique(as_uint8)) <= {0, 255}
     assert np.array_equal(as_uint8, as_bool.astype(np.uint8) * 255)
     assert np.array_equal(as_float, as_bool.astype(float))
+
+
+# --- pen mask filters (S23) ---
+
+_PEN_CALLS = {
+    "Filter Red Pen": masks.filter_red_pen,
+    "Filter Green Pen": masks.filter_green_pen,
+    "Filter Blue Pen": masks.filter_blue_pen,
+}
+
+
+@pytest.mark.parametrize("label", list(_PEN_CALLS))
+@pytest.mark.parametrize("output_type", ["bool", "float", "uint8"])
+def test_pen_filters_do_not_modify_input(color_img, label, output_type):
+    before = color_img.copy()
+    out = _PEN_CALLS[label](color_img, output_type=output_type)
+    assert np.array_equal(color_img, before)
+    assert out.shape == (8, 8)
+
+
+@pytest.mark.parametrize("label", list(_PEN_CALLS))
+def test_pen_filters_debug_logs_and_matches(color_img, label, caplog):
+    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.pens"):
+        got = _PEN_CALLS[label](color_img, debug=True)
+    assert any(
+        r.levelno == logging.DEBUG
+        and r.name == "he_preprocessing.masks.pens"
+        and label in r.getMessage()
+        for r in caplog.records
+    )
+    assert np.array_equal(got, _PEN_CALLS[label](color_img, debug=False))
+
+
+# One pixel inside a threshold triple of each pen filter (False = masked out),
+# and H&E pink, which no pen filter masks (True = kept).
+_PEN_PIXELS = {
+    "Filter Red Pen": (200, 10, 10),  # r > 150, g < 80, b < 90
+    "Filter Green Pen": (100, 200, 200),  # r < 150, g > 160, b > 140
+    "Filter Blue Pen": (30, 50, 200),  # r < 60, g < 120, b > 190
+}
+_HE_PINK = (220, 160, 200)
+
+
+@pytest.mark.parametrize("label", list(_PEN_CALLS))
+def test_pen_filters_mask_pen_pixel_and_keep_he_pink(label):
+    img = _px(_PEN_PIXELS[label], _HE_PINK)
+    assert _PEN_CALLS[label](img).tolist() == [[False, True]]
+
+
+@pytest.mark.parametrize("label", list(_PEN_CALLS))
+def test_pen_filters_output_types_and_shape(label):
+    rng = np.random.default_rng(3)
+    img = rng.integers(0, 256, (5, 7, 3), dtype=np.uint8)
+    fn = _PEN_CALLS[label]
+    b = fn(img)
+    f = fn(img, output_type="float")
+    u = fn(img, output_type="uint8")
+    assert b.shape == f.shape == u.shape == (5, 7)
+    assert b.dtype == bool and f.dtype == np.float64 and u.dtype == np.uint8
+    assert set(np.unique(u)) <= {0, 255}
+    assert np.array_equal(f, b.astype(float))
+    assert np.array_equal(u, b.astype(np.uint8) * 255)
