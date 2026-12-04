@@ -7,4 +7,6 @@ NOT_COMPARED = {
         "dropped by owner (2026-12-04): returned the local Otsu threshold map, "
         "never a mask; unused"
     ),
+    "generate_tile_cell_mask": "dropped by owner (S27): QuPath tile CSV mask generator",
+    "generate_cell_mask": "dropped by owner (S27): QuPath core CSV mask generator",
 }

@@ -22,14 +22,11 @@ from pathlib import Path
 import cv2 as cv
 import dill as pickle
 import numpy as np
-import pandas as pd
 import skimage
 import skimage.color as sk_color
 import skimage.exposure as sk_exposure
 import skimage.future as sk_future
 import skimage.segmentation as sk_segmentation
-from PIL import Image, ImageDraw
-from shapely import geometry
 from my_utils.chat import send_noti_to_telegram
 
 from he_preprocessing.color import (  # noqa: F401
@@ -50,7 +47,6 @@ from he_preprocessing.color import (  # noqa: F401
     filter_rgb_to_hsv,
 )
 from he_preprocessing.constants import (
-    CELL_COLORS,
     IMAGE_EXT,
     THUMBNAIL_EXT,
     THUMBNAIL_SIZE,
@@ -126,281 +122,6 @@ def filter_rag_threshold(
     if debug:
         np_info(result, "RAG Threshold", t.elapsed(), debug=(debug))
     return result
-
-
-def generate_tile_cell_mask(img_path, out_path, debug=False):
-    tile_idx = os.path.basename(img_path).split("tile_")[-1].split(" (")[0]
-    out_path = os.path.join(out_path, f"tile_{tile_idx}")
-
-    # if os.path.exists(os.path.join(out_path, 'cellsMask.png')) and os.path.exists(os.path.join(out_path, 'nucleiMask.png')):
-    #     print(f'Masks exist for {img_path} at {out_path}. Skipping...')
-    #     return None, None
-
-    print(f"Processing {img_path}")
-    Path(out_path).mkdir(parents=True, exist_ok=True)
-
-    downsample_dir = os.path.dirname(os.path.dirname(os.path.dirname(img_path)))
-    downsample = float(os.path.basename(downsample_dir).split("ds_")[1])
-    tile_cells_csv = pd.read_csv(
-        os.path.join(
-            os.path.dirname(os.path.dirname(img_path)),
-            "tile_cells_csv",
-            f"cells_info_tile_{tile_idx}.csv",
-        )
-    )
-    if not tile_cells_csv.empty:
-        tile_cells_csv.sort_values(by=["cellID"], ignore_index=True, inplace=True)
-
-    tile_x = int(img_path.split("x=")[1].split(",")[0])
-    tile_y = int(img_path.split("y=")[1].split(",")[0])
-    tile_w = int(img_path.split("w=")[1].split(",")[0])
-    tile_h = int(img_path.split("h=")[1].split(",")[0])
-
-    slide_width, slide_height = np.array([tile_x, tile_y]) + np.array([tile_w, tile_h])
-    slide_width, slide_height = np.round(slide_width / downsample), np.round(
-        slide_height / downsample
-    )
-
-    nucleusOverlay = Image.new(
-        "RGB", (int(tile_w // downsample), int(tile_h // downsample)), "#000000"
-    )
-    cellOverlay = Image.new(
-        "RGB", (int(tile_w // downsample), int(tile_h // downsample)), "#000000"
-    )
-
-    for _, cell in tile_cells_csv.iterrows():
-        try:
-            cell_type = cell["cellClass"]
-
-            coreID = cell["coreID"]
-            cellID = cell["cellID"]
-
-            # Nucleus ROI
-            nucleusX = np.array(
-                [
-                    float(coord)
-                    for coord in cell["nucleus_roi_x"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            nucleusY = np.array(
-                [
-                    float(coord)
-                    for coord in cell["nucleus_roi_y"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            nucleusPoints = np.array([nucleusX, nucleusY]).transpose()
-            nucleusPolygon = geometry.Polygon(nucleusPoints)
-
-            x, y = nucleusPolygon.exterior.xy
-            nucleusXY = [
-                (
-                    np.round((slide_width - x1 / downsample)).astype(int),
-                    np.round((slide_height - y1 / downsample)).astype(int),
-                )
-                for x1, y1 in zip(x, y)
-            ]
-
-            overlay1 = ImageDraw.Draw(nucleusOverlay)
-            overlay1.polygon(
-                nucleusXY,
-                fill=CELL_COLORS[cell_type]["cname"],
-                outline=CELL_COLORS[cell_type]["cname"],
-            )
-
-            # Cell ROI
-            cellX = np.array(
-                [
-                    float(coord)
-                    for coord in cell["cell_roi_x"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            cellY = np.array(
-                [
-                    float(coord)
-                    for coord in cell["cell_roi_y"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-
-            cellX = cellX if cellX is not np.NAN else nucleusX
-            cellY = cellY if cellY is not np.NAN else nucleusY
-
-            cellPoints = np.array([cellX, cellY]).transpose()
-            cellPolygon = geometry.Polygon(cellPoints)
-
-            x, y = cellPolygon.exterior.xy
-            cellXY = [
-                (
-                    np.round((slide_width - x1 / downsample)).astype(int),
-                    np.round((slide_height - y1 / downsample)).astype(int),
-                )
-                for x1, y1 in zip(x, y)
-            ]
-
-            overlay2 = ImageDraw.Draw(cellOverlay)
-            overlay2.polygon(
-                cellXY,
-                fill=CELL_COLORS[cell_type]["cname"],
-                outline=CELL_COLORS[cell_type]["cname"],
-            )
-        except Exception as e:
-            print(
-                f"exception occured for img: {img_path} and cell: {coreID}:{cellID}, skipping this cell only"
-            )
-
-    nucleusOverlay = nucleusOverlay.transpose(Image.FLIP_TOP_BOTTOM)
-    nucleusOverlay = nucleusOverlay.transpose(Image.FLIP_LEFT_RIGHT)
-    nucleusOverlay.save(os.path.join(out_path, "nucleiMask.png"))
-
-    cellOverlay = cellOverlay.transpose(Image.FLIP_TOP_BOTTOM)
-    cellOverlay = cellOverlay.transpose(Image.FLIP_LEFT_RIGHT)
-    cellOverlay.save(os.path.join(out_path, "cellsMask.png"))
-
-    return np.array(nucleusOverlay), np.array(cellOverlay)
-
-
-def generate_cell_mask(img_path, out_path, save_colors=False, debug=False):
-    if os.path.exists(os.path.join(out_path, "cellsMask.png")) and os.path.exists(
-        os.path.join(out_path, "nucleiMask.png")
-    ):
-        print(f"Masks exist for {img_path} at {out_path}. Skipping...")
-        return None, None
-
-    Path(out_path).mkdir(parents=True, exist_ok=True)
-
-    downsample_dir = os.path.dirname(os.path.dirname(os.path.dirname(img_path)))
-    corepath = os.path.dirname(downsample_dir)
-    downsample = float(os.path.basename(downsample_dir).split("ds_")[1])
-
-    cells_csv = pd.read_csv(os.path.join(corepath, "cells_info.csv"))
-    cells_csv.sort_values(by=["cellID"], ignore_index=True, inplace=True)
-
-    tissue_coordinates_df = pd.read_csv(
-        os.path.join(corepath, "tissue_coordinates.csv")
-    )
-    slide_width, slide_height = (
-        tissue_coordinates_df[["x", "y"]].values[0]
-        + tissue_coordinates_df[["w", "h"]].values[0]
-    )
-    slide_width, slide_height = np.round(slide_width / downsample), np.round(
-        slide_height / downsample
-    )
-
-    img_w, img_h = tuple(tissue_coordinates_df[["w", "h"]].values[0])
-    nucleusOverlay = Image.new(
-        "RGB", (int(img_w // downsample), int(img_h // downsample)), "#000000"
-    )
-    cellOverlay = Image.new(
-        "RGB", (int(img_w // downsample), int(img_h // downsample)), "#000000"
-    )
-
-    for _, cell in cells_csv.iterrows():
-        try:
-            cell_type = cell["cellClass"]
-            coreID = cell["coreID"]
-            cellID = cell["cellID"]
-
-            # Nucleus ROI
-            nucleusX = np.array(
-                [
-                    float(coord)
-                    for coord in cell["nucleus_roi_x"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            nucleusY = np.array(
-                [
-                    float(coord)
-                    for coord in cell["nucleus_roi_y"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            nucleusPoints = np.array([nucleusX, nucleusY]).transpose()
-            nucleusPolygon = geometry.Polygon(nucleusPoints)
-
-            x, y = nucleusPolygon.exterior.xy
-            nucleusXY = [
-                (
-                    np.round((slide_width - x1 / downsample)).astype(int),
-                    np.round((slide_height - y1 / downsample)).astype(int),
-                )
-                for x1, y1 in zip(x, y)
-            ]
-
-            overlay1 = ImageDraw.Draw(nucleusOverlay)
-            overlay1.polygon(
-                nucleusXY,
-                fill=CELL_COLORS[cell_type]["cname"],
-                outline=CELL_COLORS[cell_type]["cname"],
-            )
-
-            # Cell ROI
-            cellX = np.array(
-                [
-                    float(coord)
-                    for coord in cell["cell_roi_x"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-            cellY = np.array(
-                [
-                    float(coord)
-                    for coord in cell["cell_roi_y"]
-                    .split("[")[1]
-                    .split("]")[0]
-                    .split(",")
-                ]
-            )
-
-            cellPoints = np.array([cellX, cellY]).transpose()
-            cellPolygon = geometry.Polygon(cellPoints)
-
-            x, y = cellPolygon.exterior.xy
-            cellXY = [
-                (
-                    np.round((slide_width - x1 / downsample)).astype(int),
-                    np.round((slide_height - y1 / downsample)).astype(int),
-                )
-                for x1, y1 in zip(x, y)
-            ]
-
-            overlay2 = ImageDraw.Draw(cellOverlay)
-            overlay2.polygon(
-                cellXY,
-                fill=CELL_COLORS[cell_type]["cname"],
-                outline=CELL_COLORS[cell_type]["cname"],
-            )
-        except Exception as e:
-            print(
-                f"exception occured for img: {img_path} and cell: {coreID}:{cellID}, skipping this cell only"
-            )
-
-    nucleusOverlay = nucleusOverlay.transpose(Image.FLIP_TOP_BOTTOM)
-    nucleusOverlay = nucleusOverlay.transpose(Image.FLIP_LEFT_RIGHT)
-    nucleusOverlay.save(os.path.join(out_path, "nucleiMask.png"))
-
-    cellOverlay = cellOverlay.transpose(Image.FLIP_TOP_BOTTOM)
-    cellOverlay = cellOverlay.transpose(Image.FLIP_LEFT_RIGHT)
-    cellOverlay.save(os.path.join(out_path, "cellsMask.png"))
-
-    return np.array(nucleusOverlay), np.array(cellOverlay)
 
 
 def apply_image_original_filters(np_img):
@@ -1169,12 +890,9 @@ def apply_function_to_image_list(
         image_list, output_path_list, slide_list, roi_list, output_roi_path_list
     ):
         try:
-            if func == generate_cell_mask or func == generate_tile_cell_mask:
-                results[image_f] = func(image_f, output_f, debug=debug)
-            else:
-                results[image_f] = func(
-                    image_f, output_f, slide, roi_f, output_roi_f, debug=debug
-                )
+            results[image_f] = func(
+                image_f, output_f, slide, roi_f, output_roi_f, debug=debug
+            )
         except Exception as e:
             print(
                 f"{bcolors.WARNING}Error: Exception occurred for image `{image_f}`: {e}{bcolors.ENDC}"
