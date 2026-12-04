@@ -14,20 +14,19 @@
 #
 # ------------------------------------------------------------------------
 """
-This module contains functions for wsi image manipulation from
+Tile image utilities: array statistics (`np_info`), a single-image viewer
+(`display_img`), and re-exports of functions that moved to other modules.
+Originally adapted from
 https://github.com/CODAIT/deep-histopath/blob/master/deephistopath/preprocessing.py
 """
-import os
+
 from typing import List, Union
-import openslide
 import numpy as np
-import tissueloc as tl
 import skimage.exposure as sk_exposure
 import skimage.feature as sk_feature
 import skimage.morphology as sk_morphology
 import skimage.color as sk_color
 from PIL import ImageDraw, ImageFont
-from openslide import OpenSlideError
 from scipy.ndimage import binary_fill_holes
 
 from he_preprocessing.color import (  # noqa: F401
@@ -80,55 +79,6 @@ from he_preprocessing.tissue import (  # noqa: F401
     tissue_percent_1,
     tissue_percent_2,
 )
-
-# References for used modules and libraries
-"""
-@article{chen2019tissueloc,
-  author    = {Pingjun Chen and Lin Yang},
-  title     = {tissueloc: Whole slide digital pathology image tissue localization},
-  journal   = {J. Open Source Software},
-  volume    = {4},
-  number    = {33},
-  pages     = {1148},
-  year      = {2019},
-  url       = {https://doi.org/10.21105/joss.01148},
-  doi       = {10.21105/joss.01148}
-}
-"""
-"""
-@article{goode2013openslide,
-  title     = {OpenSlide: A vendor-neutral software foundation for digital pathology},
-  author    = {Goode, Adam and Gilbert, Benjamin and Harkes, Jan and Jukic, Drazen and Satyanarayanan, Mahadev},
-  journal   = {Journal of pathology informatics},
-  volume    = {4},
-  year      = {2013},
-  publisher = {Wolters Kluwer--Medknow Publications}
-}
-"""
-
-
-# Open Whole-Slide Image
-def open_slide(slide_f, folder=None):
-    """
-    Open a whole-slide image, given an image filepath.
-    Args:
-      slide_f: Slide filename.
-      folder: Directory in which the slides folder is stored, as a string.
-    Returns:
-      An OpenSlide object representing a whole-slide image.
-    """
-    if folder is None:
-        filename = slide_f
-    else:
-        filename = os.path.join(folder, slide_f)
-    try:
-        slide = openslide.open_slide(filename)
-    except OpenSlideError:
-        slide = None
-    except FileNotFoundError:
-        slide = None
-    return slide
-    # return None
 
 
 def np_info(np_arr, name=None, elapsed=None, additional_np_stats=False, debug=False):
@@ -219,130 +169,3 @@ def display_img(
             draw.rectangle([(0, 0), (x + 5, y + 4)], fill=background, outline=border)
         draw.text((2, 0), text, color, font=font)
     result.show()
-
-
-def get_thumbnail(
-    slide_path,
-    downsample=10,
-    segmentation=False,
-    return_contours=False,
-    level=None,
-    min_tissue_size=10000,
-):
-    """
-    Get image thumbnail with segmented tissue contours
-    Args:
-        slide_path:
-        downsample:
-        segmentation:
-        return_contours:
-        level:
-        min_tissue_size:
-    Returns:
-        thumb(, contours, d_factor)
-    """
-    import cv2 as cv
-
-    slide = open_slide(os.path.basename(slide_path), os.path.dirname(slide_path))
-    assert slide is not None
-
-    # max_img_size = max(slide.level_dimensions[slide.get_best_level_for_downsample(downsample=downsample)])
-    max_img_size = max(np.array(slide.dimensions) // downsample) + 1
-
-    contours, d_factor = tl.locate_tissue_cnts(
-        slide_path,
-        max_img_size=max_img_size,
-        smooth_sigma=13,
-        thresh_val=0.80,
-        min_tissue_size=min_tissue_size,
-    )
-    thumb = pil_to_np(
-        slide.get_thumbnail(size=tuple(map(lambda xx: xx / d_factor, slide.dimensions)))
-    )
-    if segmentation:
-        for contour in contours:
-            cv.drawContours(thumb, contour, -1, (0, 255, 0), 3)
-
-    if return_contours:
-        return thumb, contours, d_factor
-
-    return thumb
-
-
-# TODO check if contours have tissue, else discard
-def get_slide_tissue_mask(
-    slide_path,
-    downsample=10,
-    segmentation=False,
-    return_contours=False,
-    return_thumbnail=False,
-    min_tissue_size=10000,
-):
-    """
-    Get image thumbnail with tissue masks
-    Args:
-        slide_path:
-        downsample:
-        segmentation:
-        return_contours:
-        min_tissue_size:
-        return_thumbnail:
-    Returns:
-        mask(, contours, thumb, d_factor)
-    """
-    import cv2 as cv
-
-    thumb, contours, d_factor = get_thumbnail(
-        slide_path,
-        downsample=downsample,
-        segmentation=segmentation,
-        return_contours=True,
-        min_tissue_size=min_tissue_size,
-    )
-    mask = np.zeros(shape=thumb.shape[:2])
-
-    cv.drawContours(mask, contours, -1, 1, thickness=-1)
-
-    if return_contours and return_thumbnail:
-        return mask, contours, thumb, d_factor
-    elif return_contours:
-        return mask, contours, d_factor
-    elif return_thumbnail:
-        return mask, thumb, d_factor
-    else:
-        return mask, d_factor
-
-
-def get_tissue_centered(slide_path, downsample=10, offset=50):
-    """
-    Get each detected tissue with mask
-    Args:
-        slide_path:
-        downsample:
-        offset:
-    Returns:
-        List[(tissue, mask)]
-    """
-    mask, contours, thumb, d_factor = get_slide_tissue_mask(
-        slide_path, downsample, return_contours=True, return_thumbnail=True
-    )
-
-    tissues = []
-
-    for contour in contours:
-        y, x = contour.min(axis=0)[0]
-        h, w = contour.max(axis=0)[0]
-        w = w - x
-        h = h - y
-
-        y1 = max(0, y - offset)
-        y2 = min(thumb.shape[1], y + h + offset)
-
-        x1 = max(0, x - offset)
-        x2 = min(thumb.shape[0], x + w + offset)
-
-        tissue = thumb[x1:x2, y1:y2, :]
-        tissue_mask = mask[x1:x2, y1:y2]
-        tissues.append((tissue, tissue_mask))
-
-    return tissues

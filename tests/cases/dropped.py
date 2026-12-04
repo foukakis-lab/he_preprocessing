@@ -35,4 +35,17 @@ NOT_COMPARED = {
     "he_preprocessing.utils.image.small_to_large_mapping": (
         "dropped by owner (S29): small-to-large pixel mapping, not ported"
     ),
+    "he_preprocessing.utils.image.get_slide_tissue_mask": (
+        "dropped by owner (S32): slide tissue mask, not ported"
+    ),
+    "he_preprocessing.utils.image.get_thumbnail": (
+        "dropped by owner (S32): slide thumbnail helper, not ported"
+    ),
+    "he_preprocessing.utils.image.get_tissue_centered": (
+        "dropped by owner (S32): slide tissue-centered helper, not ported"
+    ),
+    "open_slide": ("dropped by owner (S32): slide opener, not ported"),
+    "open_slide_missing": (
+        "dropped by owner (S32): slide opener (missing file), not ported"
+    ),
 }
