@@ -14,7 +14,8 @@ PACKAGE = "he_preprocessing"
 OLD_PREFIXES = (
     f"{PACKAGE}.utils",
     f"{PACKAGE}.filter",
-    f"{PACKAGE}.normalization.stain",
+    f"{PACKAGE}.normalization.stainNorm_",
+    f"{PACKAGE}.normalization.stain_utils",
     f"{PACKAGE}.quality_control",
 )
 # Shared by old and new code; not new modules.
@@ -23,7 +24,8 @@ SHARED = (f"{PACKAGE}.normalization",)
 
 def is_old_path(name: str) -> bool:
     """True if a dotted module name is an old module path."""
-    return name.startswith(OLD_PREFIXES)
+    legacy_normalizer = f"{PACKAGE}.normalization.stain_norm"
+    return name.startswith(OLD_PREFIXES) or name == legacy_normalizer
 
 
 def old_imports(source: str, module: str, is_package: bool = False) -> list[str]:

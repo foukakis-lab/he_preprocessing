@@ -1,10 +1,14 @@
 """Reference cases for stain normalization."""
 
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 from reftools import inputs
 from reftools.cases import RefCase
 
 from he_preprocessing.normalization import macenko, reinhard, utils, vahadane
+from he_preprocessing.normalization.stain_normalizer import StainNormalizer
 
 _U = "he_preprocessing.normalization.stain_utils."
 _RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
@@ -180,12 +184,16 @@ SYNTHETIC += [
 ]
 
 
+_REINHARD_MEANS = [75.0, 20.0, -12.0]
+_REINHARD_STDS = [12.0, 7.0, 5.0]
+
+
 def _reinhard_direct(images, name, luminosity=True, slide_stats=False):
     normalizer = reinhard.Normalizer(standardize_brightness=luminosity)
     normalizer.fit(images["he_01"])
     kwargs = {}
     if slide_stats:
-        kwargs = {"slide_means": [75.0, 20.0, -12.0], "slide_stds": [12.0, 7.0, 5.0]}
+        kwargs = {"slide_means": _REINHARD_MEANS, "slide_stds": _REINHARD_STDS}
     with np.errstate(divide="ignore", invalid="ignore"):
         return {
             "stain_vectors": normalizer.get_stain_vectors(),
@@ -225,5 +233,109 @@ SYNTHETIC += [
         "slide_stats",
         inputs.NORM,
         lambda i, n: _reinhard_direct(i, n, slide_stats=True),
+    ),
+]
+
+
+_SLIDE_ID = "slide_1"
+
+
+def _write_normalizer_csv(directory, method, level):
+    if method == "macenko":
+        row = {f"he_matrix_{i}": v for i, v in enumerate(_RUIFROK_HE.ravel())}
+        row.update({"saturation_vector_0": 1.2, "saturation_vector_1": 0.8})
+    else:
+        row = {f"mean_{i}": v for i, v in enumerate(_REINHARD_MEANS)}
+        row.update({f"std_{i}": v for i, v in enumerate(_REINHARD_STDS)})
+    rows = [row]
+    if level == "slide":
+        other = {key: value * 0.5 for key, value in row.items()}
+        rows = [dict(other, slide="other"), dict(row, slide=_SLIDE_ID)]
+    path = Path(directory) / f"{method}_{level}.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
+def _stain_normalizer(
+    images, name, method, luminosity=True, dataset=False, slide=False
+):
+    with inputs.tempdir() as directory:
+        dataset_csv = (
+            _write_normalizer_csv(directory, method, "dataset") if dataset else None
+        )
+        slide_csv = _write_normalizer_csv(directory, method, "slide") if slide else None
+        normalizer = StainNormalizer(
+            luminosity=luminosity,
+            method=method,
+            dataset_level_stain_csv=dataset_csv,
+            slide_level_stain_csv=slide_csv,
+        )
+        normalizer.fit(images["he_01"])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return {
+                "stain_vectors": normalizer.get_stain_vectors(),
+                "transformed": normalizer.transform(
+                    images[name],
+                    stain_method="default",
+                    slide=_SLIDE_ID if slide else None,
+                ),
+            }
+
+
+_REINHARD_NO_SLIDE_ERRORS = {
+    name: "Legacy wrapper raises UnboundLocalError without slide stats (S41)"
+    for name in inputs.NORM
+}
+
+SYNTHETIC += [
+    RefCase(
+        "norm_macenko",
+        "default",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "macenko"),
+    ),
+    RefCase(
+        "norm_macenko",
+        "no_luminosity",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "macenko", luminosity=False),
+    ),
+    RefCase(
+        "norm_macenko",
+        "dataset_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "macenko", dataset=True),
+    ),
+    RefCase(
+        "norm_macenko",
+        "slide_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "macenko", slide=True),
+    ),
+    RefCase(
+        "norm_reinhard",
+        "default",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "reinhard"),
+        no_reference=_REINHARD_NO_SLIDE_ERRORS,
+    ),
+    RefCase(
+        "norm_reinhard",
+        "dataset_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "reinhard", dataset=True),
+        no_reference=_REINHARD_NO_SLIDE_ERRORS,
+    ),
+    RefCase(
+        "norm_reinhard",
+        "slide_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "reinhard", slide=True),
+    ),
+    RefCase(
+        "norm_reinhard",
+        "dataset_csv_slide_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "reinhard", dataset=True, slide=True),
     ),
 ]
