@@ -282,11 +282,6 @@ def _stain_normalizer(
             }
 
 
-_REINHARD_NO_SLIDE_ERRORS = {
-    name: "Legacy wrapper raises UnboundLocalError without slide stats (S41)"
-    for name in inputs.NORM
-}
-
 SYNTHETIC += [
     RefCase(
         "norm_macenko",
@@ -317,14 +312,12 @@ SYNTHETIC += [
         "default",
         inputs.NORM,
         lambda i, n: _stain_normalizer(i, n, "reinhard"),
-        no_reference=_REINHARD_NO_SLIDE_ERRORS,
     ),
     RefCase(
         "norm_reinhard",
         "dataset_csv",
         inputs.NORM,
         lambda i, n: _stain_normalizer(i, n, "reinhard", dataset=True),
-        no_reference=_REINHARD_NO_SLIDE_ERRORS,
     ),
     RefCase(
         "norm_reinhard",
