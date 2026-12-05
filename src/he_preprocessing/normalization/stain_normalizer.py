@@ -126,6 +126,8 @@ class StainNormalizer:
         The stain_method argument is retained for compatibility and ignored.
         """
         slide_stain_matrix_reference = None
+        slide_means = None
+        slide_stds = None
 
         if self.slide_level_stain_csv is not None:
             dataset_df = pd.read_csv(self.slide_level_stain_csv)
