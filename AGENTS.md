@@ -7,6 +7,11 @@ repository and is only present in the main checkout. Use its owner decisions and
 live Git state to identify the active step. The short workflow is in
 `docs/rewrite/HANDOFF.md`.
 
+That startup reading is for the controlling session only. Delegated agents and
+separate checker sessions skip it and read only what their brief lists; a
+checker never opens `progress.md`, `progress-archive.md`, `HANDOFF.md`, or
+implementer reports and earlier reviews.
+
 - Work locally on `rewrite-v2` and its assigned step worktree. Never inspect
   `rewrite-v1`, push, access real patient data or `HE_REAL_REFERENCE_DIR`, or
   inspect paths outside the repo without the owner's permission. The notebook
