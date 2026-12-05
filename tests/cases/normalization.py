@@ -4,7 +4,7 @@ import numpy as np
 from reftools import inputs
 from reftools.cases import RefCase
 
-from he_preprocessing.normalization import macenko, utils, vahadane
+from he_preprocessing.normalization import macenko, reinhard, utils, vahadane
 
 _U = "he_preprocessing.normalization.stain_utils."
 _RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
@@ -176,5 +176,54 @@ SYNTHETIC += [
         "fixed_matrices",
         inputs.NORM,
         _vahadane_fixed_matrices,
+    ),
+]
+
+
+def _reinhard_direct(images, name, luminosity=True, slide_stats=False):
+    normalizer = reinhard.Normalizer(standardize_brightness=luminosity)
+    normalizer.fit(images["he_01"])
+    kwargs = {}
+    if slide_stats:
+        kwargs = {"slide_means": [75.0, 20.0, -12.0], "slide_stds": [12.0, 7.0, 5.0]}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return {
+            "stain_vectors": normalizer.get_stain_vectors(),
+            "transformed": normalizer.transform(images[name], **kwargs),
+        }
+
+
+_REI = "he_preprocessing.normalization.stainNorm_Reinhard."
+SYNTHETIC += [
+    RefCase(
+        _REI + "lab_split",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: reinhard.lab_split(i[n]),
+    ),
+    RefCase(
+        "merge_back",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: reinhard.merge_back(*reinhard.lab_split(i[n])),
+    ),
+    RefCase(
+        _REI + "get_mean_std",
+        "default",
+        inputs.ALL,
+        lambda i, n: reinhard.get_mean_std(i[n]),
+    ),
+    RefCase("reinhard_normalizer", "default", inputs.NORM, _reinhard_direct),
+    RefCase(
+        "reinhard_normalizer",
+        "no_luminosity",
+        inputs.NORM,
+        lambda i, n: _reinhard_direct(i, n, luminosity=False),
+    ),
+    RefCase(
+        "reinhard_normalizer",
+        "slide_stats",
+        inputs.NORM,
+        lambda i, n: _reinhard_direct(i, n, slide_stats=True),
     ),
 ]

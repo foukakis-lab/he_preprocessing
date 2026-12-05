@@ -5,7 +5,7 @@ import os
 from he_preprocessing.normalization import (
     vahadane as stainNorm_Vahadane,
     macenko as stainNorm_Macenko,
-    stainNorm_Reinhard,
+    reinhard as stainNorm_Reinhard,
 )
 
 

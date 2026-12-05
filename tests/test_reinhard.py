@@ -1,0 +1,180 @@
+import logging
+
+import cv2 as cv
+import numpy as np
+import pytest
+
+from he_preprocessing.normalization import reinhard
+
+
+def test_transform_logs_and_returns_a_copy_on_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    image = np.full((2, 3, 3), 255, dtype=np.uint8)
+    normalizer = reinhard.Normalizer(standardize_brightness=False)
+
+    transformed = normalizer.transform(I=image)
+
+    np.testing.assert_array_equal(transformed, image, strict=True)
+    assert not np.shares_memory(transformed, image)
+    assert len(caplog.records) == 1
+    assert caplog.records[0].name == reinhard.__name__
+    assert caplog.records[0].levelno == logging.WARNING
+
+
+def test_merge_back_accepts_read_only_channels() -> None:
+    image = np.array([[[0, 0, 0], [255, 255, 255]]], dtype=np.uint8)
+    channels = reinhard.lab_split(image)
+    for channel in channels:
+        channel.setflags(write=False)
+
+    merged = reinhard.merge_back(*channels)
+
+    np.testing.assert_array_equal(merged, image, strict=True)
+
+
+def test_merge_back_preserves_legacy_result_for_identical_channels() -> None:
+    channel = np.full((2, 2), 25, dtype=np.float32)
+    channel.setflags(write=False)
+
+    merged = reinhard.merge_back(channel, channel, channel)
+
+    expected = np.tile(np.array([255, 70, 0], dtype=np.uint8), (2, 2, 1))
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(channel, np.full((2, 2), 25, dtype=np.float32))
+
+
+@pytest.mark.parametrize(
+    ("order", "third_view"),
+    [((0, 1, 2), False), ((0, 2, 1), False), ((2, 0, 1), False), ((0, 1, 2), True)],
+)
+def test_merge_back_preserves_legacy_result_for_overlapping_views(
+    order: tuple[int, int, int],
+    third_view: bool,
+) -> None:
+    def channels(base: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        third = base[:, 4:] if third_view else np.full((2, 3), -50, dtype=np.float32)
+        views = base[:, :3], base[:, 4:1:-1], third
+        return views[order[0]], views[order[1]], views[order[2]]
+
+    base = np.arange(14, dtype=np.float32).reshape(2, 7)
+    legacy_base = base.copy()
+    lightness, green_red, blue_yellow = channels(legacy_base)
+    lightness *= 2.55
+    green_red += 128.0
+    blue_yellow += 128.0
+    legacy_lab = np.clip(cv.merge((lightness, green_red, blue_yellow)), 0, 255)
+    expected = cv.cvtColor(legacy_lab.astype(np.uint8), cv.COLOR_LAB2RGB)
+    original = base.copy()
+    base.setflags(write=False)
+
+    merged = reinhard.merge_back(*channels(base))
+
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(base, original, strict=True)
+
+
+def _legacy_merge(
+    lightness: np.ndarray, green_red: np.ndarray, blue_yellow: np.ndarray
+) -> np.ndarray:
+    lightness *= 2.55
+    green_red += 128.0
+    blue_yellow += 128.0
+    lab = np.clip(cv.merge((lightness, green_red, blue_yellow)), 0, 255)
+    return cv.cvtColor(lab.astype(np.uint8), cv.COLOR_LAB2RGB)
+
+
+def test_merge_back_preserves_legacy_result_for_transposed_view() -> None:
+    def channels(base: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return base, base.T, np.full((3, 3), -50, dtype=np.float32)
+
+    base = np.arange(9, dtype=np.float32).reshape(3, 3)
+    expected = _legacy_merge(*channels(base.copy()))
+    original = base.copy()
+    base.setflags(write=False)
+
+    merged = reinhard.merge_back(*channels(base))
+
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(base, original, strict=True)
+
+
+def test_merge_back_preserves_legacy_result_for_broadcast_channel() -> None:
+    row = np.arange(4, dtype=np.float32)
+    broadcast = np.broadcast_to(row, (3, 4))
+    assert broadcast.strides[0] == 0
+    other = np.full((3, 4), 7, dtype=np.float32)
+    third = np.full((3, 4), -20, dtype=np.float32)
+    expected = _legacy_merge(broadcast.copy(), other.copy(), third.copy())
+
+    merged = reinhard.merge_back(broadcast, other, third)
+
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(broadcast, np.broadcast_to(row, (3, 4)))
+    np.testing.assert_array_equal(other, np.full((3, 4), 7, dtype=np.float32))
+    np.testing.assert_array_equal(third, np.full((3, 4), -20, dtype=np.float32))
+
+
+def test_merge_back_leaves_independent_writable_channels_unchanged() -> None:
+    rng = np.random.default_rng(0)
+    image = rng.integers(0, 256, size=(4, 5, 3), dtype=np.uint8)
+    channels = reinhard.lab_split(image)
+    originals = [channel.copy() for channel in channels]
+
+    reinhard.merge_back(*channels)
+
+    for channel, original in zip(channels, originals, strict=True):
+        np.testing.assert_array_equal(channel, original, strict=True)
+
+
+def _sliding_base() -> np.ndarray:
+    return np.arange(7, dtype=np.float32)
+
+
+def test_merge_back_uses_logical_values_for_self_overlapping_channel() -> None:
+    base = _sliding_base()
+    lightness = np.lib.stride_tricks.sliding_window_view(base, 4, writeable=True)
+    assert lightness.strides == (4, 4)
+    green_red = np.full((4, 4), 7, dtype=np.float32)
+    blue_yellow = np.full((4, 4), -20, dtype=np.float32)
+    expected = _legacy_merge(lightness.copy(), green_red.copy(), blue_yellow.copy())
+
+    merged = reinhard.merge_back(lightness, green_red, blue_yellow)
+
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(base, _sliding_base())
+    np.testing.assert_array_equal(green_red, np.full((4, 4), 7, dtype=np.float32))
+    np.testing.assert_array_equal(blue_yellow, np.full((4, 4), -20, dtype=np.float32))
+
+
+def test_merge_back_uses_logical_values_for_identical_self_overlapping_channels() -> (
+    None
+):
+    def view(base: np.ndarray) -> np.ndarray:
+        return np.lib.stride_tricks.sliding_window_view(base, 4, writeable=True)
+
+    scratch = view(_sliding_base())
+    blue_yellow = np.full((4, 4), -20, dtype=np.float32)
+    scratch *= 2.55
+    scratch += 128.0
+    third = blue_yellow + 128.0
+    lab = np.clip(
+        cv.merge(
+            (
+                np.ascontiguousarray(scratch),
+                np.ascontiguousarray(scratch),
+                np.ascontiguousarray(third),
+            )
+        ),
+        0,
+        255,
+    )
+    expected = cv.cvtColor(lab.astype(np.uint8), cv.COLOR_LAB2RGB)
+    base = _sliding_base()
+    lightness = view(base)
+
+    merged = reinhard.merge_back(lightness, lightness, blue_yellow)
+
+    np.testing.assert_array_equal(merged, expected, strict=True)
+    np.testing.assert_array_equal(base, _sliding_base())
+    np.testing.assert_array_equal(blue_yellow, np.full((4, 4), -20, dtype=np.float32))
