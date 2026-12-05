@@ -48,4 +48,6 @@ NOT_COMPARED = {
     "open_slide_missing": (
         "dropped by owner (S32): slide opener (missing file), not ported"
     ),
+    "he_preprocessing.normalization.stain_norm.custom_macenko": "dropped by owner (Q7)",
+    "norm_custom_macenko": "dropped by owner (Q7)",
 }
