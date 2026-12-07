@@ -13,21 +13,17 @@
 # limitations under the License.
 #
 # ------------------------------------------------------------------------
-import functools
 import math
 import multiprocessing
 import os
 from pathlib import Path
 
 import cv2 as cv
-import dill as pickle
 import numpy as np
-import skimage
 import skimage.color as sk_color
 import skimage.exposure as sk_exposure
 import skimage.future as sk_future
 import skimage.segmentation as sk_segmentation
-from my_utils.chat import send_noti_to_telegram
 
 from he_preprocessing.color import (  # noqa: F401
     filter_adaptive_equalization,
@@ -76,7 +72,10 @@ from he_preprocessing.masks.morphology import (  # noqa: F401
     filter_threshold,
     get_microtome_artifact,
 )
-from he_preprocessing.normalization.stain_norm import StainNormalizer
+from he_preprocessing.pipeline.filters import (  # noqa: F401
+    apply_image_filters,
+    apply_image_original_filters,
+)
 from he_preprocessing.tissue import (  # noqa: F401
     background_percent_otsu,
     bw_histogram,
@@ -86,7 +85,6 @@ from he_preprocessing.tissue import (  # noqa: F401
 )
 from he_preprocessing.utils import image as ut_image
 from he_preprocessing.utils.image import (
-    display_img,
     np_info,
     pil_to_np,
     save_img,
@@ -123,323 +121,6 @@ def filter_rag_threshold(
     return result
 
 
-def apply_image_original_filters(np_img):
-    """
-    Apply filters to image as NumPy array.
-    Args:
-      np_img: Image as NumPy array.
-    Returns:
-      Resulting filtered image as a NumPy array.
-    """
-    rgb = np_img
-
-    mask_not_green = filter_green_channel(rgb)
-    mask_not_gray = filter_grays(rgb)
-    mask_no_red_pen = filter_red_pen(rgb)
-    mask_no_green_pen = filter_green_pen(rgb)
-    mask_no_blue_pen = filter_blue_pen(rgb)
-
-    mask_gray_green_pens = (
-        mask_not_gray
-        & mask_not_green
-        & mask_no_red_pen
-        & mask_no_green_pen
-        & mask_no_blue_pen
-    )
-
-    mask_remove_small = filter_remove_small_objects(
-        mask_gray_green_pens, min_size=500, output_type="bool"
-    )
-
-    rgb_remove_small = ut_image.mask_rgb(rgb, mask_remove_small)
-
-    img = rgb_remove_small
-    return img
-
-
-def apply_image_filters(
-    np_img,
-    roi_mask=None,
-    filters2apply=None,
-    slide=None,
-    image_name=None,
-    info=None,
-    save=False,
-    display=False,
-    output_dir=None,
-    debug=False,
-):
-    """
-    Apply filters to image as NumPy array and optionally save and/or display filtered images.
-    Args:
-      np_img: Image as NumPy array.
-      roi_mask: ROI masking annotation in the image.
-      filters2apply: Dictionary of filters to apply. If None, the default filters will be applied.
-      image_name: The image file name (used for saving/displaying).
-      save: If True, save image.
-      display: If True, display image.
-      output_dir: Output directory to save image.
-      debug: Show debug info if True.
-    Returns:
-      Resulting filtered image as a NumPy array.
-    """
-    if debug:
-        t = Timer()
-
-    assert filters2apply is not None, "Please specify the dictionary `filters2apply`"
-    if save:
-        assert output_dir is not None, "Please specify `output_dir`."
-
-    rgb = np_img
-    save_display(
-        save,
-        display,
-        info,
-        rgb,
-        image_name,
-        0,
-        "Original",
-        "rgb",
-        output_dir=output_dir,
-    )
-
-    masks = []
-
-    if filters2apply["green"]:
-        mask_not_green = filter_green_channel(rgb, debug=debug)
-        masks.append(mask_not_green)
-        rgb_not_green = ut_image.mask_rgb(rgb, mask_not_green)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_not_green,
-            image_name,
-            1,
-            "Not Green",
-            "rgb-not-green",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["grays"]:
-        mask_not_gray = filter_grays(rgb, debug=debug)
-        masks.append(mask_not_gray)
-        rgb_not_gray = ut_image.mask_rgb(rgb, mask_not_gray)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_not_gray,
-            image_name,
-            2,
-            "Not Gray",
-            "rgb-not-gray",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["redPen"]:
-        mask_no_red_pen = filter_red_pen(rgb, debug=debug)
-        mask_no_red_pen = skimage.morphology.binary_closing(mask_no_red_pen)
-        masks.append(mask_no_red_pen)
-        rgb_no_red_pen = ut_image.mask_rgb(rgb, mask_no_red_pen)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_no_red_pen,
-            image_name,
-            3,
-            "No Red Pen",
-            "rgb-no-red-pen",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["greenPen"]:
-        mask_no_green_pen = filter_green_pen(rgb, debug=debug)
-        mask_no_green_pen = skimage.morphology.binary_closing(mask_no_green_pen)
-        masks.append(mask_no_green_pen)
-        rgb_no_green_pen = ut_image.mask_rgb(rgb, mask_no_green_pen)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_no_green_pen,
-            image_name,
-            4,
-            "No Green Pen",
-            "rgb-no-green-pen",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["bluePen"]:
-        mask_no_blue_pen = filter_blue_pen(rgb, debug=debug)
-        mask_no_blue_pen = skimage.morphology.binary_closing(mask_no_blue_pen)
-        masks.append(mask_no_blue_pen)
-        rgb_no_blue_pen = ut_image.mask_rgb(rgb, mask_no_blue_pen)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_no_blue_pen,
-            image_name,
-            5,
-            "No Blue Pen",
-            "rgb-no-blue-pen",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["remove_microtome_artifacts"]:
-        mask_microtome_artifact = get_microtome_artifact(rgb, debug=debug)
-        masks.append(mask_microtome_artifact)
-        rgb_no_microtome_artifact = ut_image.mask_rgb(rgb, mask_microtome_artifact)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_no_microtome_artifact,
-            image_name,
-            6,
-            "No Microtome Artifact",
-            "rgb-no-microtome-artifact",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["stain_norm"]:
-        if "stain_normalizer" in filters2apply.keys():
-            if filters2apply["stain_normalizer"] is not None:
-                if isinstance(filters2apply["stain_normalizer"], str) and filters2apply[
-                    "stain_normalizer"
-                ].endswith("pickle"):
-                    with open(filters2apply["stain_normalizer"], "rb") as f:
-                        stain_normalizer = pickle.load(f)
-                else:
-                    stain_normalizer = filters2apply["stain_normalizer"]
-        else:
-            stain_normalizer = StainNormalizer(
-                luminosity=filters2apply["stain_norm_luminosity"],
-                method=filters2apply["stain_norm_method"],
-                dataset_level_stain_csv=filters2apply["stain_norm_reference"][
-                    "dataset_level"
-                ],
-                slide_level_stain_csv=filters2apply["stain_norm_reference"][
-                    "slide_level"
-                ],
-            )
-        rgb = stain_normalizer.transform(rgb.astype(np.uint8), slide=slide)
-        if filters2apply["stain_norm_mask"]:
-            rgb = ut_image.mask_rgb(
-                rgb,
-                ut_image.get_tissue_mask(rgb),
-                background=filters2apply["constant_pad_value"],
-            )
-        save_display(
-            save,
-            display,
-            info,
-            rgb,
-            image_name,
-            7,
-            "Stain Normalization",
-            "rgb-stain-norm",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["remove_small_objects"] and not masks:
-        gray_mask = filter_threshold(
-            filter_invert(filter_rgb_to_grayscale(rgb, debug=debug)), 30, debug=debug
-        )
-        masks.append(gray_mask)
-        rgb_gray = ut_image.mask_rgb(rgb, gray_mask)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_gray,
-            image_name,
-            8,
-            "Gray Binarized",
-            "gray-binarized",
-            output_dir=output_dir,
-        )
-
-    if masks:
-        all_masks = functools.reduce(lambda x, y: x & y, masks)
-        rgb = ut_image.mask_rgb(
-            rgb, all_masks, background=filters2apply["mask_background"]
-        )
-        save_display(
-            save,
-            display,
-            info,
-            rgb,
-            image_name,
-            9,
-            "All Masks",
-            "rgb-all-masks",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["remove_small_objects"]:
-        mask_remove_small = filter_remove_small_objects(
-            all_masks, min_size=500, output_type="bool", debug=debug
-        )
-        rgb_remove_small = ut_image.mask_rgb(rgb, mask_remove_small)
-        save_display(
-            save,
-            display,
-            info,
-            rgb_remove_small,
-            image_name,
-            10,
-            "All Masks,\nRemove Small Objects",
-            "rgb-all-masks-remove-small",
-            output_dir=output_dir,
-        )
-        img = rgb_remove_small
-    else:
-        img = rgb
-
-    if roi_mask is not None and filters2apply["apply_mask"]:
-        roi_mask = ut_image.uint8_to_bool(roi_mask)
-        img = ut_image.mask_rgb(
-            img, roi_mask, background=filters2apply["mask_background"]
-        )
-        save_display(
-            save,
-            display,
-            info,
-            img,
-            image_name,
-            11,
-            "ROI Mask",
-            "rgb-roi-mask",
-            output_dir=output_dir,
-        )
-
-    if filters2apply["tileSize"] is not None and (
-        img.shape[0] < filters2apply["tileSize"]
-        or img.shape[1] < filters2apply["tileSize"]
-    ):
-        img = ut_image.pad_image(
-            img, filters2apply["tileSize"], filters2apply["constant_pad_value"], debug
-        )
-        save_display(
-            save,
-            display,
-            info,
-            img,
-            image_name,
-            12,
-            "Padded filtered image",
-            "rgb-filtered-padded",
-            output_dir=output_dir,
-        )
-
-    if debug:
-        np_info(img, "Apply predefined image filters", t.elapsed(), debug=(debug))
-    return img
-
-
 def apply_filters_to_image(
     np_img,
     roi_f=None,
@@ -457,7 +138,7 @@ def apply_filters_to_image(
     debug=False,
 ):
     """
-    Apply a set of filters to an image and optionally save and/or display filtered images.
+    Filter an image and optionally save the final outputs.
     Args:
       np_img: Image as NumPy array.
       roi_f: ROI mask filepath.
@@ -465,17 +146,14 @@ def apply_filters_to_image(
       filters2apply: Dictionary of filters to apply. If None, the default filters will be applied.
       save: If True, save filtered images.
       output_dir: Output directory to save image.
-      output_dir_filters: Output directory to save each filter step.
       output_roi_dir: Output directory to save roi mask.
       thumbnail_dir: Output directory to save thumbnail.
       image_name: Image file name.
       image_ext: Extension to save image.
-      save_each_filter: If True, save each filtered image.
-      display: If True, display filtered images to screen.
+      output_dir_filters, save_each_filter, display: Accepted for legacy callers.
       debug: Show debug info if True.
     Returns:
-      Tuple consisting of 1) the resulting filtered image as a NumPy array, and 2) dictionary of image information
-      (used for HTML page generation).
+      The filtered image as a NumPy array and an empty dictionary.
     """
     if debug:
         t = Timer()
@@ -505,12 +183,7 @@ def apply_filters_to_image(
         np_orig,
         roi_mask=np_roi,
         filters2apply=filters2apply,
-        image_name=image_name,
-        info=info,
         slide=slide,
-        save=save_each_filter,
-        display=display,
-        output_dir=output_dir_filters,
         debug=debug,
     )
 
@@ -552,150 +225,6 @@ def apply_filters_to_image(
             debug=(debug),
         )
     return filtered_np_img, info
-
-
-def save_display(
-    save,
-    display,
-    info,
-    np_img,
-    image_name,
-    filter_num,
-    display_text,
-    file_text,
-    output_dir=None,
-    thumbnail_dir=None,
-    image_ext=IMAGE_EXT,
-    display_mask_percentage=True,
-    debug=False,
-):
-    """
-    Optionally save an image and/or display the image.
-    Args:
-      save: If True, save filtered images.
-      display: If True, display filtered images to screen.
-      info: Dictionary to store filter information.
-      np_img: Image as a NumPy array.
-      image_name: Image file name.
-      filter_num: The filter number.
-      display_text: Filter display name.
-      file_text: Filter name for file.
-      output_dir: Output directory to save image.
-      thumbnail_dir: Output directory to save thumbnail.
-      image_ext: Extension to save image.
-      display_mask_percentage: If True, display mask percentage on displayed slide.
-      debug: Show debug info if True.
-    """
-    mask_percentage = None
-    if display_mask_percentage:
-        mask_percentage = mask_percent(np_img)
-        display_text = (
-            display_text + "\n(" + mask_percentage_text(mask_percentage) + " masked)"
-        )
-    if image_name is None and filter_num is None:
-        pass
-    elif filter_num is None:
-        display_text = "I_%s " % image_name + display_text
-    elif image_name is None:
-        display_text = "F%03d " % filter_num + display_text
-    else:
-        display_text = "I_%s-F%03d " % (image_name, filter_num) + display_text
-    if display:
-        display_img(np_img, display_text)
-    if save:
-        save_filtered_image(
-            np_img,
-            image_name,
-            filter_num,
-            file_text,
-            output_dir,
-            thumbnail_dir,
-            image_ext,
-            debug=debug,
-        )
-    if info is not None:
-        info[image_name + "-f_" + str(filter_num)] = (
-            image_name,
-            filter_num,
-            display_text,
-            file_text,
-            mask_percentage,
-            output_dir,
-            thumbnail_dir,
-        )
-
-
-def mask_percentage_text(mask_percentage):
-    """
-    Generate a formatted string representing the percentage that an image is masked.
-    Args:
-      mask_percentage: The mask percentage.
-    Returns:
-      The mask percentage formatted as a string.
-    """
-    return "%3.2f%%" % mask_percentage
-
-
-def save_filtered_image(
-    np_img,
-    slide_name,
-    filter_num,
-    filter_text,
-    output_dir=None,
-    thumbnail_dir=None,
-    image_ext=IMAGE_EXT,
-    debug=False,
-):
-    """
-    Save a filtered image to the file system.
-    Args:
-      np_img: Image as a NumPy array.
-      slide_name:  Image file name.
-      filter_num: The filter number.
-      filter_text: Descriptive text to add to the image filename.
-      output_dir: Output directory to save image.
-      thumbnail_dir: Output directory to save thumbnail.
-      image_ext: Extension to save image.
-      debug: Show debug info if True.
-    """
-    if debug:
-        t = Timer()
-
-    assert output_dir is not None, "Please specify `output_dir`"
-
-    filepath = os.path.join(
-        output_dir,
-        slide_name + "-" + str(filter_num) + "-" + filter_text + "." + image_ext,
-    )
-    if type(np_img) == np.ndarray:
-        pil_img = ut_image.np_to_pil(np_img)
-    else:
-        pil_img = np_img
-    save_img(pil_img, filepath)
-    if debug:
-        print(
-            "%-20s | Time: %-14s  Name: %s" % ("Save Image", str(t.elapsed()), filepath)
-        )
-
-    if thumbnail_dir is not None:
-        if debug:
-            t1 = Timer()
-        thumbnail_filepath = os.path.join(
-            thumbnail_dir,
-            slide_name
-            + "-"
-            + str(filter_num)
-            + "-"
-            + filter_text
-            + "."
-            + THUMBNAIL_EXT,
-        )
-        save_thumbnail(pil_img, THUMBNAIL_SIZE, thumbnail_filepath)
-        if debug:
-            print(
-                "%-20s | Time: %-14s  Name: %s"
-                % ("Save Thumbnail", str(t1.elapsed()), thumbnail_filepath)
-            )
 
 
 def apply_filters_to_image_list(
@@ -770,6 +299,8 @@ def apply_filters_to_image_list(
             and idx % 500 == 0
             and config is not None
         ):
+            from my_utils.chat import send_noti_to_telegram
+
             send_noti_to_telegram(
                 f"Preprocessed 500 images finished",
                 TELEGRAM_TOKEN=config.telegram.token,

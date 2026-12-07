@@ -1,0 +1,175 @@
+"""Synthetic reference cases for the image filter recipes."""
+
+from pathlib import Path
+
+import dill
+from reftools import inputs
+from reftools.cases import RefCase
+
+from he_preprocessing.normalization.stain_normalizer import StainNormalizer
+from he_preprocessing.pipeline.filters import (
+    apply_image_filters,
+    apply_image_original_filters,
+)
+
+_F = "he_preprocessing.filter.filter."
+_FILTERS = _F + "apply_image_filters"
+_SMALL = ("nonsquare_200x300", "tiny_16")
+_MICROTOME_ERRORS = dict.fromkeys(_SMALL, "Legacy uint8 mask indexing fails (S48)")
+_GRAY_ERRORS = dict.fromkeys(inputs.HEAVY, "Legacy np.int alias was removed (S22)")
+_PAD_ERRORS = {
+    **dict.fromkeys(inputs.HEAVY, "Legacy pad_image received an extra argument (S44)"),
+    **_MICROTOME_ERRORS,
+}
+
+
+def _config(**changes):
+    return {
+        "green": True,
+        "grays": False,
+        "redPen": True,
+        "greenPen": True,
+        "bluePen": True,
+        "remove_microtome_artifacts": True,
+        "stain_norm": False,
+        "stain_norm_mask": False,
+        "stain_norm_luminosity": True,
+        "stain_norm_method": "macenko",
+        "stain_norm_reference": {"dataset_level": None, "slide_level": None},
+        "remove_small_objects": True,
+        "apply_mask": True,
+        "mask_background": 255,
+        "constant_pad_value": 230,
+        "tileSize": None,
+        **changes,
+    }
+
+
+def _apply(images, name, **changes):
+    return apply_image_filters(images[name], filters2apply=_config(**changes))
+
+
+def _stain(images, name, *, mask=False, as_pickle=False):
+    normalizer = StainNormalizer(method="macenko")
+    normalizer.fit(images[inputs.FIT_IMAGE])
+    with inputs.tempdir() as directory:
+        if as_pickle:
+            path = Path(directory) / "normalizer.pickle"
+            with path.open("wb") as file:
+                dill.dump(normalizer, file)
+        return _apply(
+            images,
+            name,
+            stain_norm=True,
+            stain_norm_mask=mask,
+            stain_normalizer=str(path) if as_pickle else normalizer,
+        )
+
+
+def _without_masks(images, name, *, remove_small_objects):
+    return _apply(
+        images,
+        name,
+        green=False,
+        redPen=False,
+        greenPen=False,
+        bluePen=False,
+        remove_microtome_artifacts=False,
+        remove_small_objects=remove_small_objects,
+    )
+
+
+SYNTHETIC = [
+    RefCase(_FILTERS, "masks", inputs.HEAVY, _apply, no_reference=_MICROTOME_ERRORS),
+    RefCase(
+        _FILTERS,
+        "masks_bg_none",
+        inputs.HEAVY,
+        lambda i, n: _apply(i, n, mask_background=None),
+    ),
+    RefCase(
+        _FILTERS,
+        "no_masks_binarize",
+        inputs.HEAVY,
+        lambda i, n: _without_masks(i, n, remove_small_objects=True),
+    ),
+    RefCase(
+        _FILTERS,
+        "nothing",
+        inputs.HEAVY,
+        lambda i, n: _without_masks(i, n, remove_small_objects=False),
+    ),
+    RefCase(
+        _FILTERS,
+        "pens_only_keep_small",
+        inputs.HEAVY,
+        lambda i, n: _apply(
+            i,
+            n,
+            green=False,
+            remove_microtome_artifacts=False,
+            remove_small_objects=False,
+        ),
+    ),
+    RefCase(
+        _FILTERS,
+        "stain_norm_unfitted",
+        inputs.HEAVY,
+        lambda i, n: _apply(i, n, stain_norm=True),
+        no_reference=_MICROTOME_ERRORS,
+    ),
+    RefCase(
+        _FILTERS,
+        "with_grays",
+        inputs.HEAVY,
+        lambda i, n: _apply(i, n, grays=True),
+        no_reference=_GRAY_ERRORS,
+    ),
+    RefCase(
+        _FILTERS,
+        "pad300",
+        inputs.HEAVY,
+        lambda i, n: _apply(i, n, tileSize=300),
+        no_reference=_PAD_ERRORS,
+    ),
+    RefCase(
+        _F + "apply_image_original_filters",
+        "default",
+        inputs.HEAVY,
+        lambda i, n: apply_image_original_filters(i[n]),
+        no_reference=_GRAY_ERRORS,
+    ),
+    RefCase(
+        "apply_image_filters_stain",
+        "macenko",
+        inputs.HEAVY,
+        _stain,
+        no_reference=_MICROTOME_ERRORS,
+    ),
+    RefCase(
+        "apply_image_filters_stain",
+        "macenko_mask",
+        inputs.HEAVY,
+        lambda i, n: _stain(i, n, mask=True),
+        no_reference={
+            **_MICROTOME_ERRORS,
+            "tiny_16": "Legacy tissue-mask native crash (guarded by S15)",
+        },
+    ),
+    RefCase(
+        "apply_image_filters_stain",
+        "macenko_pickle",
+        inputs.HEAVY,
+        lambda i, n: _stain(i, n, as_pickle=True),
+        no_reference=_MICROTOME_ERRORS,
+    ),
+    RefCase(
+        "apply_image_filters_roi",
+        "masks_roi_left_half",
+        inputs.HEAVY,
+        lambda i, n: apply_image_filters(
+            i[n], roi_mask=inputs.roi_left_half(i[n]), filters2apply=_config()
+        ),
+        no_reference=_MICROTOME_ERRORS,
+    ),
+]

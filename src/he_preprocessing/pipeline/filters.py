@@ -1,0 +1,140 @@
+"""Filter recipes for RGB images."""
+
+import logging
+import time
+from collections.abc import Mapping
+from functools import reduce
+from typing import Any
+
+import dill  # type: ignore[import-untyped]
+import numpy as np
+from skimage.morphology import binary_closing
+
+from he_preprocessing.color import filter_invert, filter_rgb_to_grayscale
+from he_preprocessing.imageops import pad_image
+from he_preprocessing.masks import (
+    filter_blue_pen,
+    filter_grays,
+    filter_green_channel,
+    filter_green_pen,
+    filter_red_pen,
+    filter_remove_small_objects,
+    filter_threshold,
+    get_microtome_artifact,
+    mask_rgb,
+    uint8_to_bool,
+)
+from he_preprocessing.normalization.stain_normalizer import StainNormalizer
+from he_preprocessing.tissue import get_tissue_mask
+
+logger = logging.getLogger(__name__)
+
+
+def apply_image_original_filters(np_img: np.ndarray) -> np.ndarray:
+    """Apply the fixed green, gray, pen and small-object filter recipe."""
+    mask_not_green = filter_green_channel(np_img)
+    mask_not_gray = filter_grays(np_img)
+    mask_no_red_pen = filter_red_pen(np_img)
+    mask_no_green_pen = filter_green_pen(np_img)
+    mask_no_blue_pen = filter_blue_pen(np_img)
+    mask = (
+        mask_not_gray
+        & mask_not_green
+        & mask_no_red_pen
+        & mask_no_green_pen
+        & mask_no_blue_pen
+    )
+    mask = filter_remove_small_objects(mask, min_size=500, output_type="bool")
+    return mask_rgb(np_img, mask)
+
+
+def apply_image_filters(
+    np_img: np.ndarray,
+    roi_mask: np.ndarray | None = None,
+    filters2apply: Mapping[str, Any] | None = None,
+    slide: object = None,
+    debug: bool = False,
+) -> np.ndarray:
+    """Apply the configured filters and optional ROI mask to an RGB image."""
+    if debug:
+        start = time.perf_counter()
+
+    assert filters2apply is not None, "Please specify the dictionary `filters2apply`"
+
+    rgb = np_img
+    masks = []
+
+    if filters2apply["green"]:
+        masks.append(filter_green_channel(rgb, debug=debug))
+    if filters2apply["grays"]:
+        masks.append(filter_grays(rgb, debug=debug))
+    if filters2apply["redPen"]:
+        masks.append(binary_closing(filter_red_pen(rgb, debug=debug)))
+    if filters2apply["greenPen"]:
+        masks.append(binary_closing(filter_green_pen(rgb, debug=debug)))
+    if filters2apply["bluePen"]:
+        masks.append(binary_closing(filter_blue_pen(rgb, debug=debug)))
+    if filters2apply["remove_microtome_artifacts"]:
+        masks.append(get_microtome_artifact(rgb, debug=debug))
+
+    if filters2apply["stain_norm"]:
+        if "stain_normalizer" in filters2apply:
+            if filters2apply["stain_normalizer"] is not None:
+                stain_normalizer = filters2apply["stain_normalizer"]
+                if isinstance(stain_normalizer, str) and stain_normalizer.endswith(
+                    "pickle"
+                ):
+                    with open(stain_normalizer, "rb") as f:
+                        stain_normalizer = dill.load(f)
+        else:
+            reference = filters2apply["stain_norm_reference"]
+            stain_normalizer = StainNormalizer(
+                luminosity=filters2apply["stain_norm_luminosity"],
+                method=filters2apply["stain_norm_method"],
+                dataset_level_stain_csv=reference["dataset_level"],
+                slide_level_stain_csv=reference["slide_level"],
+            )
+        rgb = stain_normalizer.transform(rgb.astype(np.uint8), slide=slide)
+        if filters2apply["stain_norm_mask"]:
+            rgb = mask_rgb(
+                rgb,
+                get_tissue_mask(rgb),
+                background=filters2apply["constant_pad_value"],
+            )
+
+    if filters2apply["remove_small_objects"] and not masks:
+        masks.append(
+            filter_threshold(
+                filter_invert(filter_rgb_to_grayscale(rgb, debug=debug)),
+                30,
+                debug=debug,
+            )
+        )
+
+    if masks:
+        all_masks = reduce(lambda x, y: x & y, masks)
+        rgb = mask_rgb(rgb, all_masks, background=filters2apply["mask_background"])
+
+    if filters2apply["remove_small_objects"]:
+        mask_remove_small = filter_remove_small_objects(
+            all_masks, min_size=500, output_type="bool", debug=debug
+        )
+        img = mask_rgb(rgb, mask_remove_small)
+    else:
+        img = rgb
+
+    if roi_mask is not None and filters2apply["apply_mask"]:
+        img = mask_rgb(
+            img, uint8_to_bool(roi_mask), background=filters2apply["mask_background"]
+        )
+
+    tile_size = filters2apply["tileSize"]
+    if tile_size is not None and (img.shape[0] < tile_size or img.shape[1] < tile_size):
+        # Preserve the legacy call until S44.
+        img = pad_image(  # type: ignore[call-arg]
+            img, tile_size, filters2apply["constant_pad_value"], debug
+        )
+
+    if debug:
+        logger.debug("Image filtering: %.3f s", time.perf_counter() - start)
+    return img
