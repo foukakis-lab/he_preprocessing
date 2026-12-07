@@ -10,7 +10,7 @@ from typing import Any
 import dill  # type: ignore[import-untyped]
 import numpy as np
 from PIL import Image
-from skimage.morphology import binary_closing
+from skimage.morphology import closing
 
 from he_preprocessing.color import filter_invert, filter_rgb_to_grayscale
 from he_preprocessing.imageops import pad_image
@@ -72,11 +72,11 @@ def apply_image_filters(
     if filters2apply["grays"]:
         masks.append(filter_grays(rgb, debug=debug))
     if filters2apply["redPen"]:
-        masks.append(binary_closing(filter_red_pen(rgb, debug=debug)))
+        masks.append(closing(filter_red_pen(rgb, debug=debug), mode="ignore"))
     if filters2apply["greenPen"]:
-        masks.append(binary_closing(filter_green_pen(rgb, debug=debug)))
+        masks.append(closing(filter_green_pen(rgb, debug=debug), mode="ignore"))
     if filters2apply["bluePen"]:
-        masks.append(binary_closing(filter_blue_pen(rgb, debug=debug)))
+        masks.append(closing(filter_blue_pen(rgb, debug=debug), mode="ignore"))
     if filters2apply["remove_microtome_artifacts"]:
         masks.append(get_microtome_artifact(rgb, debug=debug))
 

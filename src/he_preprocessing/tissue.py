@@ -44,11 +44,11 @@ def rgb2gray_1(tile: np.ndarray) -> np.ndarray:
     # Binary closing, which is a dilation followed by
     # an erosion. This removes small dark spots, which
     # helps remove noise in the background.
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(10))
+    tile = sk_morphology.closing(tile, sk_morphology.disk(10), mode="ignore")
     # Binary dilation, which enlarges bright areas,
     # and shrinks dark areas. This helps fill in holes
     # within regions of tissue.
-    tile = sk_morphology.binary_dilation(tile, sk_morphology.disk(10))
+    tile = sk_morphology.dilation(tile, sk_morphology.disk(10), mode="ignore")
     # Fill remaining holes within regions of tissue.
     tile = binary_fill_holes(tile)
     return tile
@@ -75,10 +75,10 @@ def rgb2gray_2(tile: np.ndarray) -> np.ndarray:
     beta = 0.15
     tile = np.min(tile, axis=2) >= beta
     # Apply morphology for same reasons as above.
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(2))
-    tile = sk_morphology.binary_dilation(tile, sk_morphology.disk(2))
+    tile = sk_morphology.closing(tile, sk_morphology.disk(2), mode="ignore")
+    tile = sk_morphology.dilation(tile, sk_morphology.disk(2), mode="ignore")
     tile = binary_fill_holes(tile, sk_morphology.disk(10))
-    tile = sk_morphology.binary_closing(tile, sk_morphology.disk(2))
+    tile = sk_morphology.closing(tile, sk_morphology.disk(2), mode="ignore")
     return tile
 
 

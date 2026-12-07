@@ -13,7 +13,7 @@ authors = [{ name = "Nikos Tsiknakis", email = "tsiknakisn@gmail.com" }]
 dependencies = [
     "numpy>=2.0",
     "scipy",
-    "scikit-image>=0.26,<0.28",
+    "scikit-image>=0.26",
     "opencv-python-headless",
     "Pillow",
     "pandas",
@@ -36,12 +36,6 @@ testpaths = ["tests"]
 markers = [
     "slide: needs the public sample slide (HE_PUBLIC_SLIDE)",
     "reference_real: compares against real-slide references (owner only; HE_REAL_REFERENCE_DIR)",
-]
-filterwarnings = [
-    # scikit-image 0.26 deprecates binary_closing; removed by S45b.
-    "ignore:`binary_closing` is deprecated:FutureWarning",
-    # scikit-image 0.26 deprecates binary_dilation; removed by S45b.
-    "ignore:`binary_dilation` is deprecated:FutureWarning",
 ]
 
 # Old modules and the files shared with new code stay excluded from ruff and
