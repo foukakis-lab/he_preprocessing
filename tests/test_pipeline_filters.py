@@ -1,5 +1,8 @@
 """Unit tests for the image filter recipes and their legacy entry points."""
 
+from inspect import signature
+from unittest.mock import Mock
+
 import numpy as np
 from PIL import Image
 
@@ -117,3 +120,45 @@ def test_legacy_filter_list_still_runs_without_writing_outputs(tmp_path):
     assert result == ([path], {})
     assert not output.exists()
     assert not roi_output.exists()
+
+
+def test_legacy_runners_have_no_notification_config():
+    assert "config" not in signature(legacy.apply_filters_to_image_list).parameters
+    assert "config" not in signature(legacy.multiprocess_apply_function).parameters
+
+
+def test_legacy_multiprocess_runner_forwards_roi_and_debug(monkeypatch):
+    pool = Mock()
+
+    def apply_immediately(function, args):
+        function(*args)
+        return Mock()
+
+    pool.apply_async.side_effect = apply_immediately
+    monkeypatch.setattr(legacy.multiprocessing, "Pool", Mock(return_value=pool))
+    monkeypatch.setattr(legacy.multiprocessing, "cpu_count", lambda: 1)
+
+    tile = _gray_and_pink_tile()
+    monkeypatch.setattr(legacy.ut_image, "open_image_np", Mock(return_value=tile))
+    filter_image = Mock()
+    monkeypatch.setattr(legacy, "_apply_filters_to_image", filter_image)
+    filters = _config()
+    runner_args = {
+        "image_list": ["tile.png"],
+        "output_path_list": ["filtered.png"],
+        "slide_list": ["slide"],
+        "roi_list": ["roi.png"],
+        "output_roi_path_list": ["filtered_roi.png"],
+        "debug": True,
+    }
+
+    legacy.multiprocess_apply_function("filters", filters2apply=filters, **runner_args)
+    filter_image.assert_called_once_with(
+        tile, roi_f="roi.png", slide="slide", filters2apply=filters, debug=True
+    )
+
+    process_image = Mock()
+    legacy.multiprocess_apply_function(process_image, **runner_args)
+    process_image.assert_called_once_with(
+        "tile.png", "filtered.png", "slide", "roi.png", "filtered_roi.png", debug=True
+    )

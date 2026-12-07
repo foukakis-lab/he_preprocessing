@@ -140,7 +140,6 @@ def apply_filters_to_image_list(
     output_dir=None,
     output_roi_path_list=None,
     save_each_filter=False,
-    config=None,
     debug=False,
 ):
     """
@@ -173,8 +172,8 @@ def apply_filters_to_image_list(
         )
         output_dir = [output_dir for i in range(len(image_list))]
 
-    for idx, (image_f, _output_f, roi_f, slide, _output_roi_f) in enumerate(
-        zip(image_list, output_dir, roi_list, slide_list, output_roi_path_list)
+    for image_f, _output_f, roi_f, slide, _output_roi_f in zip(
+        image_list, output_dir, roi_list, slide_list, output_roi_path_list
     ):
         # try:
         np_img = ut_image.open_image_np(image_f)
@@ -185,18 +184,6 @@ def apply_filters_to_image_list(
             filters2apply=filters2apply,
             debug=debug,
         )
-        if (
-            multiprocessing.current_process() == 0
-            and idx % 500 == 0
-            and config is not None
-        ):
-            from my_utils.chat import send_noti_to_telegram
-
-            send_noti_to_telegram(
-                f"Preprocessed 500 images finished",
-                TELEGRAM_TOKEN=config.telegram.token,
-                TELEGRAM_CHAT_ID=config.telegram.chat_id,
-            )
         # except Exception as e:
         #     print(f"{bcolors.WARNING}Error: Exception occurred for image `{image_f}`: {e}{bcolors.ENDC}")
 
@@ -318,7 +305,6 @@ def multiprocess_apply_function(
     save=True,
     save_each_filter=False,
     display=False,
-    config=None,
     debug=False,
 ):
     """
@@ -384,7 +370,6 @@ def multiprocess_apply_function(
                     output_sublist,
                     output_roi_sublist,
                     save_each_filter,
-                    config,
                     debug,
                 )
             )
@@ -398,7 +383,6 @@ def multiprocess_apply_function(
                         slide_sublist,
                         roi_sublist,
                         output_roi_sublist,
-                        config,
                         debug,
                     )
                 )
