@@ -54,6 +54,17 @@ def test_original_recipe_removes_gray_pixels_and_small_objects():
     np.testing.assert_array_equal(result, expected)
 
 
+def test_filter_recipe_pads_to_tile_size_with_configured_value():
+    tile = _gray_and_pink_tile()
+    result = apply_image_filters(
+        tile, filters2apply=_config(tileSize=51, constant_pad_value=173)
+    )
+
+    expected = np.full((51, 51, 3), 173, dtype=np.uint8)
+    expected[9:41, 1:49] = tile
+    np.testing.assert_array_equal(result, expected)
+
+
 def test_legacy_filter_shims():
     assert legacy.apply_image_filters is apply_image_filters
     assert legacy.apply_image_original_filters is apply_image_original_filters

@@ -130,10 +130,7 @@ def apply_image_filters(
 
     tile_size = filters2apply["tileSize"]
     if tile_size is not None and (img.shape[0] < tile_size or img.shape[1] < tile_size):
-        # Preserve the legacy call until S44.
-        img = pad_image(  # type: ignore[call-arg]
-            img, tile_size, filters2apply["constant_pad_value"], debug
-        )
+        img = pad_image(img, tile_size, filters2apply["constant_pad_value"])
 
     if debug:
         logger.debug("Image filtering: %.3f s", time.perf_counter() - start)
