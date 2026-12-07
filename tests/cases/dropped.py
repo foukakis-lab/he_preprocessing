@@ -50,4 +50,8 @@ NOT_COMPARED = {
     ),
     "he_preprocessing.normalization.stain_norm.custom_macenko": "dropped by owner (Q7)",
     "norm_custom_macenko": "dropped by owner (Q7)",
+    "he_preprocessing.filter.filter.mask_percentage_text": (
+        "dropped by owner (S42): callers own pipeline output and labels"
+    ),
+    # S42 also drops save_filtered_image, which the manifest already skips.
 }
