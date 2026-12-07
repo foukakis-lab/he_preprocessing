@@ -249,7 +249,8 @@ def run_case(
             stage = "call"
             new = case.call(images_for(case, imgs), name)
             stage = "load"
-            leaves = compare.diffs(new, npz.load(found[1]), case.policy)
+            expected = case.expected_output(npz.load(found[1]))
+            leaves = compare.diffs(new, expected, case.policy)
         except Exception as e:  # type name only: messages may hold paths
             if stage == "call" and steps and (case.dir, case.variant) in changed_errors:
                 row.n_changed += 1  # approved: the new code raises on purpose

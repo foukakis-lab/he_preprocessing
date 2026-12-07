@@ -110,6 +110,7 @@ class Outcome:
 
     key: str
     old_status: str
+    case: RefCase
     output: Any = None
     error: str | None = None
     hash: str | None = None
@@ -174,7 +175,7 @@ def compute(
 ) -> Outcome:
     """Call the new code for ``key``; an exception becomes ``Outcome.error``."""
     case, name = find_case(cases, key)
-    out = Outcome(key, old_status)
+    out = Outcome(key, old_status, case)
     try:
         out.output = case.call(
             images_for(case, images), None if name == NO_INPUT else name
@@ -196,7 +197,7 @@ def measured(out: Outcome, old: Path | None) -> dict[str, Any]:
     """Max abs difference and share differing of the new vs the old output."""
     if out.error is not None or old is None or not old.is_file():
         return {"max_abs_diff": None, "share_differing": None, "problems": []}
-    d = difference(out.output, npz.load(old))
+    d = difference(out.output, out.case.expected_output(npz.load(old)))
     return {
         "max_abs_diff": d.max_abs,
         "share_differing": d.share,

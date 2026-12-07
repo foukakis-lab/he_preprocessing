@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,17 @@ def case(
 def test_every_tile_pass_and_failing_ids(tmp_path: Path) -> None:
     folder = real.Folder(build(tmp_path, off=("t0003",)))
     row = real.run_case(case(), folder)
+    assert (row.n_pass, row.failing, row.max_abs) == (2, ["t0003"], 1.0)
+
+
+def test_compares_projected_capture_records(tmp_path: Path) -> None:
+    root = build(tmp_path, off=("t0003",))
+    for path in (root / "outputs").glob("batch_*/*/*__default.npz"):
+        npz.save((npz.load(path), {"retired": True}), path)
+    projected_case = replace(case(), project_expected=lambda captured: captured[0])
+
+    row = real.run_case(projected_case, real.Folder(root))
+
     assert (row.n_pass, row.failing, row.max_abs) == (2, ["t0003"], 1.0)
 
 

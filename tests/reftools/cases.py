@@ -102,6 +102,12 @@ class RefCase:
     def policy(self) -> compare.Policy:
         return self.tolerance if self.tolerance is not None else compare.DEFAULT
 
+    def expected_output(self, captured: Any) -> Any:
+        """Return the part of the captured output this case still provides."""
+        if self.project_expected is not None:
+            return self.project_expected(captured)
+        return captured
+
 
 def pairs(cases: Iterable[RefCase]) -> list[tuple[RefCase, str]]:
     """Every (case, input name) to check; for pytest parametrisation."""
@@ -170,9 +176,7 @@ def check_pair(case: RefCase, name: str, report: Report, images: Images) -> str:
             "remove it there"
         )
     new = case.call(images_for(case, images), None if name == NO_INPUT else name)
-    expected = npz.load(report.npz_path(key))
-    if case.project_expected is not None:
-        expected = case.project_expected(expected)
+    expected = case.expected_output(npz.load(report.npz_path(key)))
     compare.assert_same(new, expected, case.policy)
     return "compared"
 
