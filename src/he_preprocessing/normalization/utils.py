@@ -59,6 +59,11 @@ def notwhite_mask(I: np.ndarray, thresh: float = 0.8) -> np.ndarray:  # noqa: E7
     return L < thresh
 
 
+def has_enough_tissue(img: np.ndarray, min_fraction: float = 0.01) -> bool:
+    """Check the tissue fraction of an RGB tile after any brightness adjustment."""
+    return bool(notwhite_mask(img, thresh=0.8).mean() >= min_fraction)
+
+
 def sign(x: float) -> int | None:
     """Return 1, -1, or 0 for a positive, negative, or zero scalar, or None for NaN."""
     if x > 0:

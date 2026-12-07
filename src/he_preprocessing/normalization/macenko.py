@@ -20,8 +20,19 @@ def get_stain_matrix(
     alpha: float = 1,
 ) -> np.ndarray:
     """Estimate a 2×3 stain matrix from the optical densities of an RGB image."""
-    OD = ut.RGB_to_OD(I).reshape((-1, 3))
+    if not ut.has_enough_tissue(I):
+        raise ValueError("Macenko stain estimation requires at least 1% tissue")
+    return _estimate_stain_matrix(I, beta=beta, alpha=alpha)
+
+
+def _estimate_stain_matrix(
+    image: np.ndarray, beta: float = 0.15, alpha: float = 1
+) -> np.ndarray:
+    OD = ut.RGB_to_OD(image).reshape((-1, 3))
     OD = OD[(OD > beta).any(axis=1), :]
+
+    if len(OD) < 2:
+        raise ValueError("Macenko stain estimation needs at least two OD samples")
 
     # Eigenvectors of cov in OD space (orthogonal as cov symmetric)
     _, V = np.linalg.eigh(np.cov(OD, rowvar=False))
@@ -74,8 +85,10 @@ class Normalizer:
     def fit(self, target: np.ndarray) -> None:
         if self.standardize_brightness:
             target, _ = ut.standardize_brightness(target)
+        if not ut.has_enough_tissue(target):
+            raise ValueError("Macenko fit requires at least 1% tissue in the reference")
         if self.stain_matrix_target is None:
-            self.stain_matrix_target = get_stain_matrix(target)
+            self.stain_matrix_target = _estimate_stain_matrix(target)
         self.target_concentrations = ut.get_concentrations(
             target, self.stain_matrix_target
         )
@@ -101,12 +114,15 @@ class Normalizer:
         image = I
         if self.standardize_brightness:
             image, _ = ut.standardize_brightness(image)
+        if not ut.has_enough_tissue(image):
+            logger.warning("Macenko transform skipped: less than 1% tissue")
+            return I
         fallback = np.copy(image)
         try:
             if slide_stain_matrix_reference is not None:
                 stain_matrix_source = slide_stain_matrix_reference
             else:
-                stain_matrix_source = get_stain_matrix(image)
+                stain_matrix_source = _estimate_stain_matrix(image)
             source_concentrations = ut.get_concentrations(image, stain_matrix_source)
             maxC_source = np.percentile(source_concentrations, 99, axis=0).reshape(
                 (1, 2)
@@ -135,7 +151,10 @@ class Normalizer:
         if self.standardize_brightness:
             image, _ = ut.standardize_brightness(image)
         h, w, _ = image.shape
-        stain_matrix_source = get_stain_matrix(image)
+        if not ut.has_enough_tissue(image):
+            logger.warning("Macenko hematoxylin skipped: less than 1% tissue")
+            return np.ones((h, w))
+        stain_matrix_source = _estimate_stain_matrix(image)
         source_concentrations = ut.get_concentrations(image, stain_matrix_source)
         H = source_concentrations[:, 0].reshape(h, w)
         H = np.exp(-1 * H)
