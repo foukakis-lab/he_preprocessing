@@ -134,7 +134,6 @@ SYNTHETIC += [
         "hematoxylin",
         inputs.NORM,
         lambda i, n: _macenko_direct(i, n, "hematoxylin"),
-        no_reference={"white": _MAC_WHITE_ERRORS["white"]},
     ),
     RefCase(
         "macenko_normalizer",

@@ -16,8 +16,6 @@ from he_preprocessing.pipeline.filters import (
 _F = "he_preprocessing.filter.filter."
 _FILTERS = _F + "apply_image_filters"
 _FILTER_WRAPPER = _F + "apply_filters_to_image"
-_SMALL = ("nonsquare_200x300", "tiny_16")
-_MICROTOME_ERRORS = dict.fromkeys(_SMALL, "Legacy uint8 mask indexing fails (S48)")
 
 
 def _config(**changes):
@@ -102,7 +100,6 @@ SYNTHETIC = [
         "masks_nosave",
         inputs.HEAVY,
         _apply_wrapper,
-        no_reference=_MICROTOME_ERRORS,
         project_expected=_wrapper_pixels,
     ),
     RefCase(
@@ -110,7 +107,6 @@ SYNTHETIC = [
         "masks_nosave_named",
         inputs.HE,
         _apply_wrapper,
-        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
         project_expected=_wrapper_pixels,
     ),
     RefCase(
@@ -118,7 +114,6 @@ SYNTHETIC = [
         "roi_nosave",
         inputs.HE,
         _apply_wrapper_with_roi,
-        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
         project_expected=_wrapper_pixels,
     ),
     RefCase(
@@ -126,10 +121,9 @@ SYNTHETIC = [
         "save",
         inputs.HE,
         _apply_wrapper,
-        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
         project_expected=_wrapper_pixels,
     ),
-    RefCase(_FILTERS, "masks", inputs.HEAVY, _apply, no_reference=_MICROTOME_ERRORS),
+    RefCase(_FILTERS, "masks", inputs.HEAVY, _apply),
     RefCase(
         _FILTERS,
         "masks_bg_none",
@@ -165,21 +159,18 @@ SYNTHETIC = [
         "stain_norm_unfitted",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, stain_norm=True),
-        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         _FILTERS,
         "with_grays",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, grays=True),
-        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         _FILTERS,
         "pad300",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, tileSize=300),
-        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         _F + "apply_image_original_filters",
@@ -192,7 +183,6 @@ SYNTHETIC = [
         "macenko",
         inputs.HEAVY,
         _stain,
-        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         "apply_image_filters_stain",
@@ -200,7 +190,6 @@ SYNTHETIC = [
         inputs.HEAVY,
         lambda i, n: _stain(i, n, mask=True),
         no_reference={
-            **_MICROTOME_ERRORS,
             "tiny_16": "Legacy tissue-mask native crash (guarded by S15)",
         },
     ),
@@ -209,7 +198,6 @@ SYNTHETIC = [
         "macenko_pickle",
         inputs.HEAVY,
         lambda i, n: _stain(i, n, as_pickle=True),
-        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         "apply_image_filters_roi",
@@ -218,6 +206,5 @@ SYNTHETIC = [
         lambda i, n: apply_image_filters(
             i[n], roi_mask=inputs.roi_left_half(i[n]), filters2apply=_config()
         ),
-        no_reference=_MICROTOME_ERRORS,
     ),
 ]
