@@ -1,3 +1,4 @@
+import logging
 import sys
 from types import ModuleType
 
@@ -56,3 +57,48 @@ def test_vahadane_trains_on_nonwhite_pixels(monkeypatch: pytest.MonkeyPatch) -> 
     stains = vahadane.get_stain_matrix(I=image, threshold=0.9, lamda=0.05, numThreads=3)
 
     np.testing.assert_allclose(stains, [[0.6, 0, 0.8], [0, 1, 0]])
+
+
+@pytest.mark.parametrize(
+    ("intensity", "standardize_brightness"),
+    [(255, True), (245, False), (180, True)],
+)
+def test_vahadane_tissue_free_fallbacks_with_fixed_stains(
+    intensity: int, standardize_brightness: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    image = np.full((20, 20, 3), intensity, dtype=np.uint8)
+    stains = np.eye(2, 3)
+    normalizer = vahadane.Normalizer(
+        standardize_brightness=standardize_brightness,
+        dataset_stain_matrix_reference=stains,
+    )
+
+    with pytest.raises(ValueError, match="1% tissue"):
+        normalizer.fit(image)
+    assert normalizer.get_stain_vectors() is stains
+
+    assert normalizer.transform(image, slide_stain_matrix_reference=stains) is image
+    np.testing.assert_array_equal(
+        normalizer.hematoxylin(image), np.ones((20, 20)), strict=True
+    )
+    assert [record.levelno for record in caplog.records] == [logging.WARNING] * 2
+    assert all("less than 1% tissue" in record.message for record in caplog.records)
+
+
+def test_vahadane_skips_estimation_below_one_percent_tissue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(_image: np.ndarray) -> np.ndarray:
+        pytest.fail("A tissue-free tile reached Vahadane stain estimation")
+
+    monkeypatch.setattr(vahadane, "get_stain_matrix", fail)
+    image = np.full((10, 20, 3), 255, dtype=np.uint8)
+    image[0, 0] = 50
+    normalizer = vahadane.Normalizer()
+
+    with pytest.raises(ValueError, match="1% tissue"):
+        normalizer.fit(image)
+    assert normalizer.transform(image) is image
+    np.testing.assert_array_equal(
+        normalizer.hematoxylin(image), np.ones((10, 20)), strict=True
+    )

@@ -63,6 +63,8 @@ class Normalizer:
     def fit(self, target: np.ndarray) -> None:
         if self.standardize_brightness:
             target, _ = ut.standardize_brightness(target)
+        if not ut.has_enough_tissue(target):
+            raise ValueError("Vahadane fit requires at least 1% tissue")
         self.stain_matrix_target = get_stain_matrix(target)
 
     def get_stain_vectors(self) -> np.ndarray | None:
@@ -79,6 +81,9 @@ class Normalizer:
         image = I
         if self.standardize_brightness:
             image, _ = ut.standardize_brightness(image)
+        if not ut.has_enough_tissue(image):
+            logger.warning("Vahadane transform skipped: less than 1% tissue")
+            return I
         if slide_stain_matrix_reference is not None:
             stain_matrix_source = slide_stain_matrix_reference
         else:
@@ -101,6 +106,9 @@ class Normalizer:
         fallback = np.copy(image)
         try:
             h, w, _ = image.shape
+            if not ut.has_enough_tissue(image):
+                logger.warning("Vahadane hematoxylin skipped: less than 1% tissue")
+                return np.ones((h, w))
             stain_matrix_source = get_stain_matrix(image)
             source_concentrations = ut.get_concentrations(image, stain_matrix_source)
             H = source_concentrations[:, 0].reshape(h, w)
