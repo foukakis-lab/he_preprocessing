@@ -14,18 +14,20 @@ def mask_rgb(
     background: int | float | list | tuple | None = None,
 ) -> np.ndarray:
     """
-    Apply a binary (T/F, 1/0) mask to a 3-channel RGB image and output the result.
+    Apply a mask to a 3-channel RGB image and output the result.
 
     Args:
         rgb: RGB image as a NumPy array. It is not modified.
-        mask: An image mask to determine which pixels in the original image
-            should be displayed.
+        mask: An image mask whose nonzero values select pixels or channels.
         background: background color to apply; if none, then it applies the
             mask's default. With a 3-channel mask, each channel's background
             value is applied where that channel of the mask is False.
     Returns:
         New NumPy array representing an RGB image with mask applied.
     """
+    if mask.dtype != np.bool_:
+        mask = mask != 0
+
     if len(mask.shape) < 3 or mask.shape[-1] == 1:
         if background:
             if type(background) not in [list, tuple]:

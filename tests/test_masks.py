@@ -71,6 +71,24 @@ def test_mask_rgb_mask3_background_does_not_write_input(rgb_and_mask):
     assert out is not img
 
 
+@pytest.mark.parametrize("foreground", [1, 255])
+@pytest.mark.parametrize("background", [None, 255, [255, 1, 2]])
+@pytest.mark.parametrize("per_channel", [False, True])
+def test_mask_rgb_treats_uint8_masks_as_boolean(foreground, background, per_channel):
+    image = _readonly(np.arange(1, 19, dtype=np.uint8).reshape((2, 3, 3)))
+    selected = np.array([[True, False, True], [False, True, False]])
+    if per_channel:
+        selected = np.stack((selected, ~selected, selected), axis=-1)
+    mask = _readonly(selected.astype(np.uint8) * foreground)
+    keep = selected if per_channel else selected[..., None]
+    fill = np.asarray(0 if background is None else background, dtype=np.uint8)
+    expected = np.where(keep, image, fill)
+
+    np.testing.assert_array_equal(
+        masks.mask_rgb(image, mask, background=background), expected, strict=True
+    )
+
+
 def test_mask_percent_debug_logs_and_matches(caplog):
     img = np.zeros((4, 4), np.uint8)
     img[:2] = 1
