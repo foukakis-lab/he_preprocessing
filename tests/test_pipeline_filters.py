@@ -5,6 +5,7 @@ from PIL import Image
 
 from he_preprocessing.filter import filter as legacy
 from he_preprocessing.pipeline.filters import (
+    apply_filters_to_image,
     apply_image_filters,
     apply_image_original_filters,
 )
@@ -70,17 +71,49 @@ def test_legacy_filter_shims():
     assert legacy.apply_image_original_filters is apply_image_original_filters
 
 
-def test_legacy_wrapper_still_saves_the_final_image(tmp_path):
+def test_filter_wrapper_loads_roi_and_accepts_pil_image(tmp_path):
+    tile = _gray_and_pink_tile()
+    roi = np.zeros(tile.shape[:2], dtype=np.uint8)
+    roi[:, :24] = 255
+    roi_path = tmp_path / "roi.png"
+    Image.fromarray(roi).save(roi_path)
+
+    result = apply_filters_to_image(
+        Image.fromarray(tile),
+        roi_f=roi_path,
+        filters2apply=_config(apply_mask=True, mask_background=173),
+    )
+
+    expected = tile.copy()
+    expected[:, 24:] = 173
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_legacy_filter_wrapper_keeps_no_save_tuple():
     tile = _gray_and_pink_tile()
     result, info = legacy.apply_filters_to_image(
-        tile,
-        filters2apply=_config(),
-        image_name="tile",
-        image_ext="png",
-        output_dir=tmp_path,
+        tile, filters2apply=_config(), save=False
     )
 
     np.testing.assert_array_equal(result, tile)
     assert info == {}
-    with Image.open(tmp_path / "tile.png") as image:
-        np.testing.assert_array_equal(np.asarray(image), result)
+
+
+def test_legacy_filter_list_still_runs_without_writing_outputs(tmp_path):
+    path = tmp_path / "tile.png"
+    Image.fromarray(_gray_and_pink_tile()).save(path)
+    output = tmp_path / "out"
+    roi_output = tmp_path / "roi_out"
+
+    result = legacy.apply_filters_to_image_list(
+        [path],
+        _config(),
+        save=True,
+        display=False,
+        output_dir=output,
+        output_roi_path_list=[roi_output],
+    )
+
+    assert result == ([path], {})
+    assert not output.exists()
+    assert not roi_output.exists()

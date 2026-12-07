@@ -8,12 +8,14 @@ from reftools.cases import RefCase
 
 from he_preprocessing.normalization.stain_normalizer import StainNormalizer
 from he_preprocessing.pipeline.filters import (
+    apply_filters_to_image,
     apply_image_filters,
     apply_image_original_filters,
 )
 
 _F = "he_preprocessing.filter.filter."
 _FILTERS = _F + "apply_image_filters"
+_FILTER_WRAPPER = _F + "apply_filters_to_image"
 _SMALL = ("nonsquare_200x300", "tiny_16")
 _MICROTOME_ERRORS = dict.fromkeys(_SMALL, "Legacy uint8 mask indexing fails (S48)")
 
@@ -42,6 +44,26 @@ def _config(**changes):
 
 def _apply(images, name, **changes):
     return apply_image_filters(images[name], filters2apply=_config(**changes))
+
+
+def _apply_wrapper(images, name):
+    return apply_filters_to_image(images[name], filters2apply=_config())
+
+
+def _apply_wrapper_with_roi(images, name):
+    img = images[name]
+    with inputs.tempdir() as directory:
+        roi = inputs.write_png(directory, inputs.roi_left_half(img), "roi.png")
+        return apply_filters_to_image(img, roi_f=roi, filters2apply=_config())
+
+
+def _wrapper_pixels(expected):
+    """Project legacy records onto the pixel output retained in S45."""
+    if isinstance(expected, tuple):
+        return expected[0]
+    if isinstance(expected, dict):
+        return expected["result"]
+    return expected
 
 
 def _stain(images, name, *, mask=False, as_pickle=False):
@@ -75,6 +97,38 @@ def _without_masks(images, name, *, remove_small_objects):
 
 
 SYNTHETIC = [
+    RefCase(
+        _FILTER_WRAPPER,
+        "masks_nosave",
+        inputs.HEAVY,
+        _apply_wrapper,
+        no_reference=_MICROTOME_ERRORS,
+        project_expected=_wrapper_pixels,
+    ),
+    RefCase(
+        _FILTER_WRAPPER,
+        "masks_nosave_named",
+        inputs.HE,
+        _apply_wrapper,
+        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
+        project_expected=_wrapper_pixels,
+    ),
+    RefCase(
+        "apply_filters_to_image_files",
+        "roi_nosave",
+        inputs.HE,
+        _apply_wrapper_with_roi,
+        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
+        project_expected=_wrapper_pixels,
+    ),
+    RefCase(
+        "apply_filters_to_image_files",
+        "save",
+        inputs.HE,
+        _apply_wrapper,
+        no_reference=inputs.restrict(_MICROTOME_ERRORS, inputs.HE),
+        project_expected=_wrapper_pixels,
+    ),
     RefCase(_FILTERS, "masks", inputs.HEAVY, _apply, no_reference=_MICROTOME_ERRORS),
     RefCase(
         _FILTERS,

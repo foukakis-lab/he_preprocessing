@@ -15,8 +15,6 @@
 # ------------------------------------------------------------------------
 import math
 import multiprocessing
-import os
-from pathlib import Path
 
 import cv2 as cv
 import numpy as np
@@ -42,12 +40,7 @@ from he_preprocessing.color import (  # noqa: F401
     filter_rgb_to_hsd,
     filter_rgb_to_hsv,
 )
-from he_preprocessing.constants import (
-    IMAGE_EXT,
-    THUMBNAIL_EXT,
-    THUMBNAIL_SIZE,
-    bcolors,
-)
+from he_preprocessing.constants import bcolors
 from he_preprocessing.masks import mask_percent  # noqa: F401
 from he_preprocessing.masks.color import (  # noqa: F401
     filter_blue,
@@ -72,6 +65,9 @@ from he_preprocessing.masks.morphology import (  # noqa: F401
     filter_threshold,
     get_microtome_artifact,
 )
+from he_preprocessing.pipeline.filters import (
+    apply_filters_to_image as _apply_filters_to_image,
+)
 from he_preprocessing.pipeline.filters import (  # noqa: F401
     apply_image_filters,
     apply_image_original_filters,
@@ -84,12 +80,7 @@ from he_preprocessing.tissue import (  # noqa: F401
     tissue_percent_otsu,
 )
 from he_preprocessing.utils import image as ut_image
-from he_preprocessing.utils.image import (
-    np_info,
-    pil_to_np,
-    save_img,
-    save_thumbnail,
-)
+from he_preprocessing.utils.image import np_info
 from he_preprocessing.utils.timer import Timer
 
 
@@ -126,105 +117,17 @@ def apply_filters_to_image(
     roi_f=None,
     slide=None,
     filters2apply=None,
-    save=True,
-    output_dir=None,
-    output_dir_filters=None,
-    output_roi_dir=None,
-    thumbnail_dir=None,
-    image_name=None,
-    image_ext=IMAGE_EXT,
-    save_each_filter=False,
-    display=False,
+    save=False,
     debug=False,
 ):
+    """Return filtered pixels and the legacy empty info dictionary.
+
+    ``save`` is an inert compatibility parameter for callers using ``save=False``.
     """
-    Filter an image and optionally save the final outputs.
-    Args:
-      np_img: Image as NumPy array.
-      roi_f: ROI mask filepath.
-      slide: corresponding slide name.
-      filters2apply: Dictionary of filters to apply. If None, the default filters will be applied.
-      save: If True, save filtered images.
-      output_dir: Output directory to save image.
-      output_roi_dir: Output directory to save roi mask.
-      thumbnail_dir: Output directory to save thumbnail.
-      image_name: Image file name.
-      image_ext: Extension to save image.
-      output_dir_filters, save_each_filter, display: Accepted for legacy callers.
-      debug: Show debug info if True.
-    Returns:
-      The filtered image as a NumPy array and an empty dictionary.
-    """
-    if debug:
-        t = Timer()
-    if image_name is not None:
-        print("Processing image %s" % image_name)
-    else:
-        image_name = "no_name"
-
-    info = dict()
-
-    if save and not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-
-    if type(np_img) is not np.ndarray:
-        np_img = pil_to_np(np_img)
-
-    np_roi = ut_image.open_image_np(roi_f) if roi_f is not None else None
-    if np_roi is not None and type(np_roi) is not np.ndarray:
-        np_roi = pil_to_np(np_roi)
-
-    np_orig = np_img
-
-    if save:
-        result_path = os.path.join(output_dir, image_name + "." + image_ext)
-
-    filtered_np_img = apply_image_filters(
-        np_orig,
-        roi_mask=np_roi,
-        filters2apply=filters2apply,
-        slide=slide,
-        debug=debug,
+    pixels = _apply_filters_to_image(
+        np_img, roi_f=roi_f, slide=slide, filters2apply=filters2apply, debug=debug
     )
-
-    if save:
-        if debug:
-            t1 = Timer()
-        save_img(filtered_np_img, result_path)
-        if output_roi_dir is not None:
-            Path(output_roi_dir).mkdir(parents=True, exist_ok=True)
-            roi_result_path = os.path.join(
-                output_roi_dir, image_name + "_mask." + image_ext
-            )
-            os.symlink(roi_f, roi_result_path)
-        if debug:
-            print(
-                "%-20s | Time: %-14s  Name: %s"
-                % ("Save Image", str(t1.elapsed()), result_path)
-            )
-
-        if thumbnail_dir is not None:
-            if debug:
-                t1 = Timer()
-            thumbnail_path = os.path.join(
-                thumbnail_dir, image_name + "." + THUMBNAIL_EXT
-            )
-            save_thumbnail(filtered_np_img, THUMBNAIL_SIZE, thumbnail_path)
-            if debug:
-                print(
-                    "%-20s | Time: %-14s  Name: %s"
-                    % ("Save Thumbnail", str(t1.elapsed()), thumbnail_path)
-                )
-
-    if debug:
-        print("Image %s processing time: %s\n" % (image_name, str(t.elapsed())))
-        np_info(
-            filtered_np_img,
-            "Apply filters to image",
-            t.elapsed(),
-            debug=(debug),
-        )
-    return filtered_np_img, info
+    return pixels, {}
 
 
 def apply_filters_to_image_list(
@@ -245,15 +148,12 @@ def apply_filters_to_image_list(
     Args:
       image_list: Tuple containing image filenames.
       filters2apply: Dictionary of filters to apply. If None, the default filters will be applied.
-      save: If True, save filtered images.
-      display: If True, display filtered images to screen.
-      roi_list: Tuple containing roi mask filenames.
-      output_dir: Output directory to save images.
-      output_roi_path_list: Output directory to save roi mask.
-      save_each_filter: If True, save each filtered image.
-      debug: Show debug info if True.
+      roi_list: Tuple containing ROI mask filenames.
+      save, display, output_dir, output_roi_path_list, save_each_filter:
+        Accepted for compatibility with the legacy batch drivers.
+      debug: Log filter timing if True.
     Returns:
-      Tuple consisting of 1) a list of image numbers, and 2) a dictionary of image filter information.
+      The input image list and an empty info dictionary.
     """
     html_page_info = dict()
     if roi_list is None:
@@ -273,27 +173,18 @@ def apply_filters_to_image_list(
         )
         output_dir = [output_dir for i in range(len(image_list))]
 
-    for idx, (image_f, output_f, roi_f, slide, output_roi_f) in enumerate(
+    for idx, (image_f, _output_f, roi_f, slide, _output_roi_f) in enumerate(
         zip(image_list, output_dir, roi_list, slide_list, output_roi_path_list)
     ):
         # try:
         np_img = ut_image.open_image_np(image_f)
-        image_name = os.path.splitext(os.path.basename(image_f))[0]
-        _, info = apply_filters_to_image(
+        _apply_filters_to_image(
             np_img,
             roi_f=roi_f,
             slide=slide,
             filters2apply=filters2apply,
-            image_name=image_name,
-            output_dir=output_f,
-            output_roi_dir=output_roi_f,
-            save=save,
-            save_each_filter=save_each_filter,
-            display=display,
             debug=debug,
         )
-        if info:
-            html_page_info.update(info)
         if (
             multiprocessing.current_process() == 0
             and idx % 500 == 0

@@ -4,14 +4,17 @@ import logging
 import time
 from collections.abc import Mapping
 from functools import reduce
+from os import PathLike
 from typing import Any
 
 import dill  # type: ignore[import-untyped]
 import numpy as np
+from PIL import Image
 from skimage.morphology import binary_closing
 
 from he_preprocessing.color import filter_invert, filter_rgb_to_grayscale
 from he_preprocessing.imageops import pad_image
+from he_preprocessing.io import open_image_np
 from he_preprocessing.masks import (
     filter_blue_pen,
     filter_grays,
@@ -135,3 +138,18 @@ def apply_image_filters(
     if debug:
         logger.debug("Image filtering: %.3f s", time.perf_counter() - start)
     return img
+
+
+def apply_filters_to_image(
+    np_img: np.ndarray | Image.Image,
+    roi_f: str | PathLike[str] | None = None,
+    slide: object = None,
+    filters2apply: Mapping[str, Any] | None = None,
+    debug: bool = False,
+) -> np.ndarray:
+    """Filter an RGB image with an optional ROI mask loaded from a file."""
+    img = np.asarray(np_img)
+    roi = open_image_np(roi_f) if roi_f is not None else None
+    return apply_image_filters(
+        img, roi_mask=roi, filters2apply=filters2apply, slide=slide, debug=debug
+    )

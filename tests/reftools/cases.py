@@ -14,7 +14,9 @@ A ``RefCase`` says how the NEW code reproduces one captured (dir, variant):
 
 ``call(images, name)`` gets every synthetic input by name and the current
 input (``None`` for noinput cases) and returns the new output. It states the
-new callable and its kwargs, copied from the manifest.
+new callable and its kwargs, copied from the manifest. ``project_expected``
+can select the retained part of a captured output when the old API also returned
+fields that were explicitly dropped.
 
 Inputs are read-only (D4): each call gets its own read-only mapping of
 read-only copies of the shared images (copies own their data, so there is
@@ -62,6 +64,7 @@ class RefCase:
     no_reference: Mapping[str, str] = field(default_factory=dict)
     tolerance: compare.Policy | None = None
     writable_input: bool = False
+    project_expected: Callable[[Any], Any] | None = None
 
     def __post_init__(self) -> None:
         if "/" in self.dir or not self.dir:
@@ -167,7 +170,10 @@ def check_pair(case: RefCase, name: str, report: Report, images: Images) -> str:
             "remove it there"
         )
     new = case.call(images_for(case, images), None if name == NO_INPUT else name)
-    compare.assert_same(new, npz.load(report.npz_path(key)), case.policy)
+    expected = npz.load(report.npz_path(key))
+    if case.project_expected is not None:
+        expected = case.project_expected(expected)
+    compare.assert_same(new, expected, case.policy)
     return "compared"
 
 
