@@ -16,11 +16,6 @@ _F = "he_preprocessing.filter.filter."
 _FILTERS = _F + "apply_image_filters"
 _SMALL = ("nonsquare_200x300", "tiny_16")
 _MICROTOME_ERRORS = dict.fromkeys(_SMALL, "Legacy uint8 mask indexing fails (S48)")
-_GRAY_ERRORS = dict.fromkeys(inputs.HEAVY, "Legacy np.int alias was removed (S22)")
-_PAD_ERRORS = {
-    **dict.fromkeys(inputs.HEAVY, "Legacy pad_image received an extra argument (S44)"),
-    **_MICROTOME_ERRORS,
-}
 
 
 def _config(**changes):
@@ -123,21 +118,20 @@ SYNTHETIC = [
         "with_grays",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, grays=True),
-        no_reference=_GRAY_ERRORS,
+        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         _FILTERS,
         "pad300",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, tileSize=300),
-        no_reference=_PAD_ERRORS,
+        no_reference=_MICROTOME_ERRORS,
     ),
     RefCase(
         _F + "apply_image_original_filters",
         "default",
         inputs.HEAVY,
         lambda i, n: apply_image_original_filters(i[n]),
-        no_reference=_GRAY_ERRORS,
     ),
     RefCase(
         "apply_image_filters_stain",
