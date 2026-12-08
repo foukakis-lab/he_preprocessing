@@ -208,3 +208,14 @@ SYNTHETIC = [
         ),
     ),
 ]
+
+
+NOT_COMPARED = {
+    "apply_filters_to_image_list": "infrastructure: replaced by filter_images",
+    "apply_function_to_image_list": (
+        "infrastructure: replaced by run_batch; cell-mask dispatch dropped in S27"
+    ),
+    "singleprocess_apply_function": (
+        "infrastructure: batch execution redesigned; cell-mask dispatch dropped in S27"
+    ),
+}

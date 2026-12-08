@@ -1,9 +1,9 @@
 """Unit tests for the image filter recipes and their legacy entry points."""
 
-from inspect import signature
 from unittest.mock import Mock
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from he_preprocessing.filter import filter as legacy
@@ -12,6 +12,7 @@ from he_preprocessing.pipeline.filters import (
     apply_image_filters,
     apply_image_original_filters,
 )
+from he_preprocessing.pipeline.runner import BatchError, filter_images
 
 
 def _config(**changes):
@@ -102,63 +103,86 @@ def test_legacy_filter_wrapper_keeps_no_save_tuple():
     assert info == {}
 
 
-def test_legacy_filter_list_still_runs_without_writing_outputs(tmp_path):
-    path = tmp_path / "tile.png"
-    Image.fromarray(_gray_and_pink_tile()).save(path)
-    output = tmp_path / "out"
-    roi_output = tmp_path / "roi_out"
+class _SlideNormalizer:
+    def transform(self, image, *, slide):
+        if slide is not None:
+            image[:, :, 0] = slide["red"]
+        return image
 
-    result = legacy.apply_filters_to_image_list(
-        [path],
-        _config(),
-        save=True,
-        display=False,
-        output_dir=output,
-        output_roi_path_list=[roi_output],
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_filter_images_returns_rgb_tiles_and_matches_metadata(tmp_path, workers):
+    first = _gray_and_pink_tile()
+    second = np.full(first.shape[:2], 77, dtype=np.uint8)
+    roi = np.full(first.shape[:2], 255, dtype=np.uint8)
+    roi[:, 24:] = 0
+
+    first_path = tmp_path / "first.png"
+    second_path = str(tmp_path / "second.png")
+    roi_path = tmp_path / "roi.png"
+    Image.fromarray(first).save(first_path)
+    Image.fromarray(second).save(second_path)
+    Image.fromarray(roi).save(roi_path)
+
+    paths = [first_path, second_path]
+    results = filter_images(
+        paths,
+        _config(
+            apply_mask=True,
+            mask_background=173,
+            stain_norm=True,
+            stain_normalizer=_SlideNormalizer(),
+            stain_norm_mask=False,
+        ),
+        roi_paths=[roi_path, None],
+        slides=[None, {"red": 191}],
+        workers=workers,
     )
 
-    assert result == ([path], {})
-    assert not output.exists()
-    assert not roi_output.exists()
+    expected_first = first.copy()
+    expected_first[:, 24:] = 173
+    expected_second = np.stack((np.full_like(second, 191), second, second), axis=-1)
+    assert list(results) == paths
+    np.testing.assert_array_equal(results[first_path], expected_first)
+    np.testing.assert_array_equal(results[second_path], expected_second)
 
 
-def test_legacy_runners_have_no_notification_config():
-    assert "config" not in signature(legacy.apply_filters_to_image_list).parameters
-    assert "config" not in signature(legacy.multiprocess_apply_function).parameters
-
-
-def test_legacy_multiprocess_runner_forwards_roi_and_debug(monkeypatch):
-    pool = Mock()
-
-    def apply_immediately(function, args):
-        function(*args)
-        return Mock()
-
-    pool.apply_async.side_effect = apply_immediately
-    monkeypatch.setattr(legacy.multiprocessing, "Pool", Mock(return_value=pool))
-    monkeypatch.setattr(legacy.multiprocessing, "cpu_count", lambda: 1)
-
+def test_filter_images_keeps_distinct_path_spellings_and_reports_read_errors(tmp_path):
     tile = _gray_and_pink_tile()
-    monkeypatch.setattr(legacy.ut_image, "open_image_np", Mock(return_value=tile))
+    path = tmp_path / "tile.png"
+    Image.fromarray(tile).save(path)
+    paths = [path, tmp_path / "missing.png", f"{tmp_path}/./tile.png"]
+
+    results = filter_images(paths, _config())
+
+    assert list(results) == paths
+    error = results[paths[1]]
+    assert isinstance(error, BatchError)
+    assert error.type == "FileNotFoundError"
+    assert "missing.png" in error.message
+    for image_path in (paths[0], paths[2]):
+        np.testing.assert_array_equal(results[image_path], tile)
+
+
+@pytest.mark.parametrize(
+    ("paths", "metadata", "message"),
+    [
+        (
+            ["tile.png", "tile.png"],
+            {"roi_paths": [None, "roi.png"], "slides": ["a", "b"]},
+            "duplicate",
+        ),
+        (["tile.png"], {"roi_paths": []}, "roi_paths"),
+        (["tile.png"], {"slides": [None, None]}, "slides"),
+    ],
+)
+def test_filter_images_rejects_invalid_batches_before_processing(
+    monkeypatch, paths, metadata, message
+):
     filter_image = Mock()
-    monkeypatch.setattr(legacy, "_apply_filters_to_image", filter_image)
-    filters = _config()
-    runner_args = {
-        "image_list": ["tile.png"],
-        "output_path_list": ["filtered.png"],
-        "slide_list": ["slide"],
-        "roi_list": ["roi.png"],
-        "output_roi_path_list": ["filtered_roi.png"],
-        "debug": True,
-    }
+    monkeypatch.setattr("he_preprocessing.pipeline.runner._filter_image", filter_image)
 
-    legacy.multiprocess_apply_function("filters", filters2apply=filters, **runner_args)
-    filter_image.assert_called_once_with(
-        tile, roi_f="roi.png", slide="slide", filters2apply=filters, debug=True
-    )
+    with pytest.raises(ValueError, match=message):
+        filter_images(paths, _config(), **metadata)
 
-    process_image = Mock()
-    legacy.multiprocess_apply_function(process_image, **runner_args)
-    process_image.assert_called_once_with(
-        "tile.png", "filtered.png", "slide", "roi.png", "filtered_roi.png", debug=True
-    )
+    filter_image.assert_not_called()
