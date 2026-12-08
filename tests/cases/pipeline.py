@@ -159,6 +159,9 @@ SYNTHETIC = [
         "stain_norm_unfitted",
         inputs.HEAVY,
         lambda i, n: _apply(i, n, stain_norm=True),
+        no_reference=dict.fromkeys(
+            inputs.HEAVY, "S51 requires a fitted or precomputed stain reference"
+        ),
     ),
     RefCase(
         _FILTERS,
