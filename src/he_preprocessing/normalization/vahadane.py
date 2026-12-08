@@ -121,7 +121,3 @@ class VahadaneNormalizer(StainNormalizerBase):
         except Exception as e:
             logger.warning("Error: %s. Returning input image.", e)
             return fallback.astype(np.uint8)
-
-
-# Preserve the class lookup used by fitted dill pickles until S52.
-Normalizer = VahadaneNormalizer

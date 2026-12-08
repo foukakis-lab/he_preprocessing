@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from ._persistence import load_normalizer
 from .base import StainNormalizerBase
 from .macenko import MacenkoNormalizer
 from .reinhard import ReinhardNormalizer
@@ -13,6 +14,7 @@ __all__ = [
     "StainNormalizerBase",
     "VahadaneNormalizer",
     "create_normalizer",
+    "load_normalizer",
 ]
 
 _METHODS = {

@@ -7,8 +7,17 @@ import pandas as pd
 from reftools import inputs
 from reftools.cases import RefCase
 
-from he_preprocessing.normalization import macenko, reinhard, utils, vahadane
-from he_preprocessing.normalization.stain_normalizer import StainNormalizer
+from he_preprocessing.normalization import (
+    create_normalizer,
+    macenko,
+    reinhard,
+    utils,
+    vahadane,
+)
+from he_preprocessing.normalization.references import (
+    load_dataset_reference,
+    load_slide_reference,
+)
 
 _U = "he_preprocessing.normalization.stain_utils."
 _RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
@@ -266,21 +275,14 @@ def _stain_normalizer(
             _write_normalizer_csv(directory, method, "dataset") if dataset else None
         )
         slide_csv = _write_normalizer_csv(directory, method, "slide") if slide else None
-        normalizer = StainNormalizer(
-            luminosity=luminosity,
-            method=method,
-            dataset_level_stain_csv=dataset_csv,
-            slide_level_stain_csv=slide_csv,
-        )
+        target = load_dataset_reference(dataset_csv, method) if dataset else {}
+        source = load_slide_reference(slide_csv, method, _SLIDE_ID) if slide else {}
+        normalizer = create_normalizer(method, luminosity=luminosity, **target)
         normalizer.fit(images["he_01"])
         with np.errstate(divide="ignore", invalid="ignore"):
             return {
-                "stain_vectors": normalizer.get_stain_vectors(),
-                "transformed": normalizer.transform(
-                    images[name],
-                    stain_method="default",
-                    slide=_SLIDE_ID if slide else None,
-                ),
+                "stain_vectors": normalizer.stain_vectors,
+                "transformed": normalizer.transform(images[name], **source),
             }
 
 

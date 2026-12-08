@@ -175,7 +175,3 @@ class MacenkoNormalizer(StainNormalizerBase):
         H = source_concentrations[:, 0].reshape(h, w)
         H = np.exp(-1 * H)
         return H
-
-
-# Preserve the class lookup used by fitted dill pickles until S52.
-Normalizer = MacenkoNormalizer

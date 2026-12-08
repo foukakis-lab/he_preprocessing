@@ -24,8 +24,7 @@ SHARED = (f"{PACKAGE}.normalization",)
 
 def is_old_path(name: str) -> bool:
     """True if a dotted module name is an old module path."""
-    legacy_normalizer = f"{PACKAGE}.normalization.stain_norm"
-    return name.startswith(OLD_PREFIXES) or name == legacy_normalizer
+    return name.startswith(OLD_PREFIXES)
 
 
 def old_imports(source: str, module: str, is_package: bool = False) -> list[str]:

@@ -2,11 +2,10 @@
 
 from pathlib import Path
 
-import dill
 from reftools import inputs
 from reftools.cases import RefCase
 
-from he_preprocessing.normalization.stain_normalizer import StainNormalizer
+from he_preprocessing.normalization import create_normalizer
 from he_preprocessing.pipeline.filters import (
     apply_filters_to_image,
     apply_image_filters,
@@ -64,20 +63,18 @@ def _wrapper_pixels(expected):
     return expected
 
 
-def _stain(images, name, *, mask=False, as_pickle=False):
-    normalizer = StainNormalizer(method="macenko")
-    normalizer.fit(images[inputs.FIT_IMAGE])
+def _stain(images, name, *, mask=False, as_npz=False):
+    normalizer = create_normalizer("macenko").fit(images[inputs.FIT_IMAGE])
     with inputs.tempdir() as directory:
-        if as_pickle:
-            path = Path(directory) / "normalizer.pickle"
-            with path.open("wb") as file:
-                dill.dump(normalizer, file)
+        if as_npz:
+            path = Path(directory) / "normalizer.npz"
+            normalizer.save(path)
         return _apply(
             images,
             name,
             stain_norm=True,
             stain_norm_mask=mask,
-            stain_normalizer=str(path) if as_pickle else normalizer,
+            stain_normalizer=str(path) if as_npz else normalizer,
         )
 
 
@@ -200,7 +197,7 @@ SYNTHETIC = [
         "apply_image_filters_stain",
         "macenko_pickle",
         inputs.HEAVY,
-        lambda i, n: _stain(i, n, as_pickle=True),
+        lambda i, n: _stain(i, n, as_npz=True),
     ),
     RefCase(
         "apply_image_filters_roi",

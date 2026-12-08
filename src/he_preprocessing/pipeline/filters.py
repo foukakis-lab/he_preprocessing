@@ -7,7 +7,6 @@ from functools import reduce
 from os import PathLike
 from typing import Any
 
-import dill  # type: ignore[import-untyped]
 import numpy as np
 from PIL import Image
 from skimage.morphology import closing
@@ -27,7 +26,18 @@ from he_preprocessing.masks import (
     mask_rgb,
     uint8_to_bool,
 )
-from he_preprocessing.normalization.stain_normalizer import StainNormalizer
+from he_preprocessing.normalization import (
+    MacenkoNormalizer,
+    ReinhardNormalizer,
+    StainNormalizerBase,
+    VahadaneNormalizer,
+    create_normalizer,
+    load_normalizer,
+)
+from he_preprocessing.normalization.references import (
+    load_dataset_reference,
+    load_slide_reference,
+)
 from he_preprocessing.tissue import get_tissue_mask
 
 logger = logging.getLogger(__name__)
@@ -49,6 +59,43 @@ def apply_image_original_filters(np_img: np.ndarray) -> np.ndarray:
     )
     mask = filter_remove_small_objects(mask, min_size=500, output_type="bool")
     return mask_rgb(np_img, mask)
+
+
+def _normalize_stains(
+    tile: np.ndarray, config: Mapping[str, Any], slide: object
+) -> np.ndarray:
+    normalizer = config.get("stain_normalizer")
+    if isinstance(normalizer, (str, PathLike)):
+        normalizer = load_normalizer(normalizer)
+
+    references = config.get("stain_norm_reference") or {}
+    if normalizer is None:
+        method = config["stain_norm_method"]
+        dataset_csv = references.get("dataset_level")
+        options = (
+            load_dataset_reference(dataset_csv, method)
+            if dataset_csv is not None
+            else {}
+        )
+        normalizer = create_normalizer(
+            method, luminosity=config["stain_norm_luminosity"], **options
+        )
+    if not isinstance(normalizer, StainNormalizerBase):
+        raise TypeError("stain_normalizer must be a fitted normaliser or a .npz path")
+
+    slide_csv = references.get("slide_level")
+    if slide_csv is None:
+        return normalizer.transform(tile)
+    if isinstance(normalizer, ReinhardNormalizer):
+        return normalizer.transform(
+            tile, **load_slide_reference(slide_csv, "reinhard", slide)
+        )
+    if isinstance(normalizer, (MacenkoNormalizer, VahadaneNormalizer)):
+        method = "macenko" if isinstance(normalizer, MacenkoNormalizer) else "vahadane"
+        return normalizer.transform(
+            tile, **load_slide_reference(slide_csv, method, slide)
+        )
+    raise ValueError("Slide CSV references require a built-in stain normaliser")
 
 
 def apply_image_filters(
@@ -81,23 +128,7 @@ def apply_image_filters(
         masks.append(get_microtome_artifact(rgb, debug=debug))
 
     if filters2apply["stain_norm"]:
-        if "stain_normalizer" in filters2apply:
-            if filters2apply["stain_normalizer"] is not None:
-                stain_normalizer = filters2apply["stain_normalizer"]
-                if isinstance(stain_normalizer, str) and stain_normalizer.endswith(
-                    "pickle"
-                ):
-                    with open(stain_normalizer, "rb") as f:
-                        stain_normalizer = dill.load(f)
-        else:
-            reference = filters2apply["stain_norm_reference"]
-            stain_normalizer = StainNormalizer(
-                luminosity=filters2apply["stain_norm_luminosity"],
-                method=filters2apply["stain_norm_method"],
-                dataset_level_stain_csv=reference["dataset_level"],
-                slide_level_stain_csv=reference["slide_level"],
-            )
-        rgb = stain_normalizer.transform(rgb.astype(np.uint8), slide=slide)
+        rgb = _normalize_stains(rgb.astype(np.uint8), filters2apply, slide)
         if filters2apply["stain_norm_mask"]:
             rgb = mask_rgb(
                 rgb,

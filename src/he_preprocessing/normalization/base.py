@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from os import PathLike
 from typing import Self
 
 import numpy as np
@@ -28,11 +29,11 @@ class StainNormalizerBase(ABC):
     ) -> np.ndarray | tuple[np.ndarray | Sequence[float] | None, ...] | None:
         """Return the method-specific reference values."""
 
-    def __setstate__(self, state: dict[str, object]) -> None:
-        # Fitted dill pickles written before S51 use the old option name.
-        if "standardize_brightness" in state:
-            state["luminosity"] = state.pop("standardize_brightness")
-        vars(self).update(state)
+    def save(self, path: str | PathLike[str]) -> None:
+        """Save this fitted normaliser to a versioned .npz checkpoint."""
+        from ._persistence import save_normalizer
+
+        save_normalizer(self, path)
 
     @staticmethod
     def _require_fitted(fitted: bool) -> None:

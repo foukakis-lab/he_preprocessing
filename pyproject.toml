@@ -18,7 +18,6 @@ dependencies = [
     "Pillow",
     "pandas",
     "shapely",
-    "dill",
     "dotmap",
 ]
 
@@ -45,7 +44,6 @@ target-version = "py311"
 extend-exclude = [
     "src/he_preprocessing/utils",
     "src/he_preprocessing/filter",
-    "src/he_preprocessing/normalization/stain_norm.py",
     "src/he_preprocessing/normalization/stain_utils.py",
     "src/he_preprocessing/normalization/__init__.py",
 ]
@@ -63,7 +61,7 @@ files = ["src/he_preprocessing"]
 exclude = [
     '^src/he_preprocessing/utils/',
     '^src/he_preprocessing/filter/',
-    '^src/he_preprocessing/normalization/(stain_norm|stain_utils)\.py$',
+    '^src/he_preprocessing/normalization/stain_utils\.py$',
     '^src/he_preprocessing/normalization/__init__\.py$',
 ]
 disallow_untyped_defs = true

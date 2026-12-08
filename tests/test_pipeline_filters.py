@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 
 from he_preprocessing.filter import filter as legacy
+from he_preprocessing.normalization import MacenkoNormalizer, ReinhardNormalizer
 from he_preprocessing.pipeline.filters import (
     apply_filters_to_image,
     apply_image_filters,
@@ -115,10 +116,65 @@ def test_stain_normalization_without_reference_requires_fit() -> None:
         apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
 
 
-class _SlideNormalizer:
-    def transform(self, image, *, slide):
-        if slide is not None:
-            image[:, :, 0] = slide["red"]
+def test_pipeline_rejects_pickle_before_loading_references(tmp_path, monkeypatch):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("The pipeline tried to read a checkpoint or CSV")
+
+    monkeypatch.setattr(np, "load", unexpected_read)
+    monkeypatch.setattr(
+        "he_preprocessing.pipeline.filters.load_dataset_reference", unexpected_read
+    )
+    monkeypatch.setattr(
+        "he_preprocessing.pipeline.filters.load_slide_reference", unexpected_read
+    )
+    config = _config(
+        stain_norm=True,
+        stain_normalizer=tmp_path / "legacy.pickle",
+        stain_norm_reference={
+            "dataset_level": "target.csv",
+            "slide_level": "slide.csv",
+        },
+    )
+
+    with pytest.raises(ValueError, match=r"docs/rewrite/reference/convert_pickles\.py"):
+        apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
+
+
+@pytest.mark.parametrize("source", ["dataset", "object", "checkpoint"])
+def test_stain_pipeline_applies_dataset_target_and_selected_slide(source, tmp_path):
+    dataset = tmp_path / "dataset.csv"
+    slide_csv = tmp_path / "slide.csv"
+    header = "mean_0,mean_1,mean_2,std_0,std_1,std_2"
+    dataset.write_text(f"{header}\n70,8,2,10,7,5\n")
+    slide_csv.write_text(f"slide,{header}\n1,55,0,0,22,12,10\n2,50,5,4,19,14,9\n")
+    normalizer = ReinhardNormalizer(False, [70, 8, 2], [10, 7, 5])
+    config = _config(
+        stain_norm=True,
+        stain_norm_method="reinhard",
+        stain_norm_luminosity=False,
+        stain_norm_mask=False,
+        stain_norm_reference={"dataset_level": dataset, "slide_level": slide_csv},
+    )
+    if source == "object":
+        config["stain_normalizer"] = normalizer
+    elif source == "checkpoint":
+        checkpoint = tmp_path / "reinhard.npz"
+        normalizer.save(checkpoint)
+        config["stain_normalizer"] = str(checkpoint)
+    tile = _gray_and_pink_tile()
+
+    actual = apply_image_filters(tile, filters2apply=config, slide=2)
+    expected = normalizer.transform(
+        tile, slide_means=[50, 5, 4], slide_stds=[19, 14, 9]
+    )
+
+    np.testing.assert_array_equal(actual, expected)
+    assert not np.array_equal(actual, normalizer.transform(tile))
+
+
+class _SlideNormalizer(MacenkoNormalizer):
+    def transform(self, image, *, slide_stain_matrix_reference=None):
+        image[:, :, 0] = slide_stain_matrix_reference[0, 0]
         return image
 
 
@@ -136,6 +192,12 @@ def test_filter_images_returns_rgb_tiles_and_matches_metadata(tmp_path, workers)
     Image.fromarray(second).save(second_path)
     Image.fromarray(roi).save(roi_path)
 
+    slide_csv = tmp_path / "slide.csv"
+    slide_csv.write_text(
+        "slide,"
+        + ",".join(f"he_matrix_{i}" for i in range(6))
+        + "\n1,120,0,0,0,0,0\n2,191,0,0,0,0,0\n"
+    )
     paths = [first_path, second_path]
     results = filter_images(
         paths,
@@ -145,9 +207,10 @@ def test_filter_images_returns_rgb_tiles_and_matches_metadata(tmp_path, workers)
             stain_norm=True,
             stain_normalizer=_SlideNormalizer(),
             stain_norm_mask=False,
+            stain_norm_reference={"slide_level": slide_csv},
         ),
         roi_paths=[roi_path, None],
-        slides=[None, {"red": 191}],
+        slides=[None, 2],
         workers=workers,
     )
 
