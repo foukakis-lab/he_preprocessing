@@ -17,7 +17,7 @@ def test_macenko_rejects_an_incomplete_dataset_reference(
     references: dict[str, np.ndarray],
 ) -> None:
     with pytest.raises(Exception, match="If dataset_maxC_reference is None"):
-        macenko.Normalizer(**references)
+        macenko.MacenkoNormalizer(**references)
 
 
 def test_macenko_logs_and_returns_the_image_if_transform_fails(
@@ -28,10 +28,14 @@ def test_macenko_logs_and_returns_the_image_if_transform_fails(
 
     image = np.full((2, 3, 3), 60, dtype=np.uint8)
     monkeypatch.setattr(utils, "get_concentrations", fail)
-    normalizer = macenko.Normalizer(standardize_brightness=False)
+    normalizer = macenko.MacenkoNormalizer(
+        luminosity=False,
+        dataset_stain_matrix_reference=np.eye(2, 3),
+        dataset_maxC_reference=np.ones((1, 2)),
+    )
 
     transformed = normalizer.transform(
-        I=image, slide_stain_matrix_reference=np.eye(2, 3)
+        tile=image, slide_stain_matrix_reference=np.eye(2, 3)
     )
 
     np.testing.assert_array_equal(transformed, image, strict=True)
@@ -46,15 +50,15 @@ def test_macenko_logs_and_returns_the_image_if_transform_fails(
 
 
 @pytest.mark.parametrize(
-    ("intensity", "standardize_brightness"),
+    ("intensity", "luminosity"),
     [(255, True), (245, False), (180, True)],
 )
 def test_macenko_tissue_free_fallbacks_with_fixed_stains(
-    intensity: int, standardize_brightness: bool, caplog: pytest.LogCaptureFixture
+    intensity: int, luminosity: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
     image = np.full((20, 20, 3), intensity, dtype=np.uint8)
-    normalizer = macenko.Normalizer(
-        standardize_brightness=standardize_brightness,
+    normalizer = macenko.MacenkoNormalizer(
+        luminosity=luminosity,
         dataset_stain_matrix_reference=np.eye(2, 3),
         dataset_maxC_reference=np.ones((1, 2)),
     )
@@ -97,7 +101,7 @@ def test_macenko_still_estimates_and_normalizes_a_two_stain_tile() -> None:
     ramp = np.linspace(0.1, 2.0, 20)
     concentrations = np.stack(np.meshgrid(ramp, ramp), axis=-1)
     image = (255 * np.exp(-(concentrations @ stains))).astype(np.uint8)
-    normalizer = macenko.Normalizer(standardize_brightness=False)
+    normalizer = macenko.MacenkoNormalizer(luminosity=False)
 
     normalizer.fit(image)
     transformed = normalizer.transform(image)

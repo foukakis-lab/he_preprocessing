@@ -91,14 +91,15 @@ def _macenko_direct(images, name, what, fixed=False):
             dataset_stain_matrix_reference=_RUIFROK_HE.copy(),
             dataset_maxC_reference=np.array([[1.2, 0.8]]),
         )
-    normalizer = macenko.Normalizer(**kwargs)
+    normalizer = macenko.MacenkoNormalizer(**kwargs)
     normalizer.fit(images["he_01"])
     if what == "hematoxylin":
         return normalizer.hematoxylin(images[name])
+    max_concentrations, stain_matrix = normalizer.stain_vectors
     result = {
         "target_stains": normalizer.target_stains(),
-        "maxC": normalizer.get_99_percentile_saturation_vector(),
-        "he": normalizer.get_he_vector(),
+        "maxC": max_concentrations,
+        "he": stain_matrix,
     }
     if fixed:
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -151,7 +152,7 @@ SYNTHETIC += [
         "macenko_normalizer_bad_refs",
         "default",
         None,
-        lambda _i, _n: macenko.Normalizer(
+        lambda _i, _n: macenko.MacenkoNormalizer(
             dataset_stain_matrix_reference=_RUIFROK_HE.copy()
         ),
         no_reference={"noinput": "Legacy constructor raised; covered by a unit test"},
@@ -160,10 +161,12 @@ SYNTHETIC += [
 
 
 def _vahadane_fixed_matrices(images, name):
-    normalizer = vahadane.Normalizer(dataset_stain_matrix_reference=_RUIFROK_HE.copy())
+    normalizer = vahadane.VahadaneNormalizer(
+        dataset_stain_matrix_reference=_RUIFROK_HE.copy()
+    )
     with np.errstate(divide="ignore", invalid="ignore"):
         return {
-            "stain_vectors": normalizer.get_stain_vectors(),
+            "stain_vectors": normalizer.stain_vectors,
             "target_stains": normalizer.target_stains(),
             "transformed": normalizer.transform(
                 images[name], slide_stain_matrix_reference=_RUIFROK_HE
@@ -188,14 +191,14 @@ _REINHARD_STDS = [12.0, 7.0, 5.0]
 
 
 def _reinhard_direct(images, name, luminosity=True, slide_stats=False):
-    normalizer = reinhard.Normalizer(standardize_brightness=luminosity)
+    normalizer = reinhard.ReinhardNormalizer(luminosity=luminosity)
     normalizer.fit(images["he_01"])
     kwargs = {}
     if slide_stats:
         kwargs = {"slide_means": _REINHARD_MEANS, "slide_stds": _REINHARD_STDS}
     with np.errstate(divide="ignore", invalid="ignore"):
         return {
-            "stain_vectors": normalizer.get_stain_vectors(),
+            "stain_vectors": normalizer.stain_vectors,
             "transformed": normalizer.transform(images[name], **kwargs),
         }
 

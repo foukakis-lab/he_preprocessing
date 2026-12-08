@@ -60,22 +60,22 @@ def test_vahadane_trains_on_nonwhite_pixels(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.parametrize(
-    ("intensity", "standardize_brightness"),
+    ("intensity", "luminosity"),
     [(255, True), (245, False), (180, True)],
 )
 def test_vahadane_tissue_free_fallbacks_with_fixed_stains(
-    intensity: int, standardize_brightness: bool, caplog: pytest.LogCaptureFixture
+    intensity: int, luminosity: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
     image = np.full((20, 20, 3), intensity, dtype=np.uint8)
     stains = np.eye(2, 3)
-    normalizer = vahadane.Normalizer(
-        standardize_brightness=standardize_brightness,
+    normalizer = vahadane.VahadaneNormalizer(
+        luminosity=luminosity,
         dataset_stain_matrix_reference=stains,
     )
 
     with pytest.raises(ValueError, match="1% tissue"):
         normalizer.fit(image)
-    assert normalizer.get_stain_vectors() is stains
+    assert normalizer.stain_vectors is stains
 
     assert normalizer.transform(image, slide_stain_matrix_reference=stains) is image
     np.testing.assert_array_equal(
@@ -94,11 +94,12 @@ def test_vahadane_skips_estimation_below_one_percent_tissue(
     monkeypatch.setattr(vahadane, "get_stain_matrix", fail)
     image = np.full((10, 20, 3), 255, dtype=np.uint8)
     image[0, 0] = 50
-    normalizer = vahadane.Normalizer()
+    normalizer = vahadane.VahadaneNormalizer()
 
     with pytest.raises(ValueError, match="1% tissue"):
         normalizer.fit(image)
-    assert normalizer.transform(image) is image
+    with pytest.raises(RuntimeError, match=r"^call fit\(\) first$"):
+        normalizer.transform(image)
     np.testing.assert_array_equal(
         normalizer.hematoxylin(image), np.ones((10, 20)), strict=True
     )

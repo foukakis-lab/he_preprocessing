@@ -10,10 +10,14 @@ from he_preprocessing.normalization import reinhard
 def test_transform_logs_and_returns_a_copy_on_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    image = np.full((2, 3, 3), 255, dtype=np.uint8)
-    normalizer = reinhard.Normalizer(standardize_brightness=False)
+    image = np.full((2, 3), 255, dtype=np.uint8)
+    normalizer = reinhard.ReinhardNormalizer(
+        luminosity=False,
+        dataset_means=[75.0, 20.0, -12.0],
+        dataset_stds=[12.0, 7.0, 5.0],
+    )
 
-    transformed = normalizer.transform(I=image)
+    transformed = normalizer.transform(tile=image)
 
     np.testing.assert_array_equal(transformed, image, strict=True)
     assert not np.shares_memory(transformed, image)

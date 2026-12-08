@@ -103,6 +103,18 @@ def test_legacy_filter_wrapper_keeps_no_save_tuple():
     assert info == {}
 
 
+def test_stain_normalization_without_reference_requires_fit() -> None:
+    config = _config(
+        stain_norm=True,
+        stain_norm_method="macenko",
+        stain_norm_luminosity=True,
+        stain_norm_reference={"dataset_level": None, "slide_level": None},
+    )
+
+    with pytest.raises(RuntimeError, match=r"^call fit\(\) first$"):
+        apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
+
+
 class _SlideNormalizer:
     def transform(self, image, *, slide):
         if slide is not None:

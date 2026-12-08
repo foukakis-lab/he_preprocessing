@@ -7,9 +7,9 @@ from typing import cast
 import numpy as np
 import pandas as pd  # type: ignore[import-untyped]
 
-from . import macenko, reinhard, vahadane
+from . import MacenkoNormalizer, ReinhardNormalizer, VahadaneNormalizer
 
-_Normalizer = macenko.Normalizer | reinhard.Normalizer | vahadane.Normalizer
+_Normalizer = MacenkoNormalizer | ReinhardNormalizer | VahadaneNormalizer
 
 
 class StainNormalizer:
@@ -83,19 +83,19 @@ class StainNormalizer:
                 ].to_numpy()[0]
 
         if self.method == "reinhard":
-            self.normalizer = reinhard.Normalizer(
-                standardize_brightness=self.luminosity,
+            self.normalizer = ReinhardNormalizer(
+                luminosity=self.luminosity,
                 dataset_means=self.dataset_means_reference,
                 dataset_stds=self.dataset_stds_reference,
             )
         elif self.method == "vahadane":
-            self.normalizer = vahadane.Normalizer(
-                standardize_brightness=self.luminosity,
+            self.normalizer = VahadaneNormalizer(
+                luminosity=self.luminosity,
                 dataset_stain_matrix_reference=self.stain_matrix_reference,
             )
         elif self.method == "macenko":
-            self.normalizer = macenko.Normalizer(
-                standardize_brightness=self.luminosity,
+            self.normalizer = MacenkoNormalizer(
+                luminosity=self.luminosity,
                 dataset_stain_matrix_reference=self.stain_matrix_reference,
                 dataset_maxC_reference=self.dataset_maxC_reference,
             )
@@ -113,7 +113,7 @@ class StainNormalizer:
     ) -> tuple[np.ndarray | Sequence[float] | None, ...] | np.ndarray | None:
         """Return the reference stain vectors or LAB statistics."""
         normalizer = cast(_Normalizer, self.normalizer)
-        return normalizer.get_stain_vectors()
+        return normalizer.stain_vectors
 
     def transform(
         self,
@@ -173,13 +173,11 @@ class StainNormalizer:
 
         # Normalize stain
         if self.method == "reinhard":
-            normalizer = cast(reinhard.Normalizer, self.normalizer)
+            normalizer = cast(ReinhardNormalizer, self.normalizer)
             return normalizer.transform(
                 to_transform, slide_means=slide_means, slide_stds=slide_stds
             )
-        stain_normalizer = cast(
-            macenko.Normalizer | vahadane.Normalizer, self.normalizer
-        )
+        stain_normalizer = cast(MacenkoNormalizer | VahadaneNormalizer, self.normalizer)
         return stain_normalizer.transform(
             to_transform, slide_stain_matrix_reference=slide_stain_matrix_reference
         )

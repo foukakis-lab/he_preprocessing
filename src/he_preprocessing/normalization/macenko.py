@@ -5,11 +5,12 @@ A method for normalizing histology slides for quantitative analysis.
 """
 
 import logging
-from typing import cast
+from typing import Self, cast
 
 import numpy as np
 
 from . import utils as ut
+from .base import StainNormalizerBase
 
 logger = logging.getLogger(__name__)
 
@@ -62,19 +63,19 @@ def _estimate_stain_matrix(
     return ut.normalize_rows(HE)
 
 
-class Normalizer:
+class MacenkoNormalizer(StainNormalizerBase):
     """Normalize RGB images using a fitted or supplied Macenko stain matrix."""
 
     def __init__(
         self,
-        standardize_brightness: bool = True,
+        luminosity: bool = True,
         dataset_maxC_reference: np.ndarray | None = None,
         dataset_stain_matrix_reference: np.ndarray | None = None,
     ) -> None:
+        super().__init__(luminosity=luminosity)
         self.stain_matrix_target = dataset_stain_matrix_reference
         self.target_concentrations: np.ndarray | None = None
         self.dataset_maxC_reference = dataset_maxC_reference
-        self.standardize_brightness = standardize_brightness
 
         if (dataset_maxC_reference is None) != (dataset_stain_matrix_reference is None):
             raise Exception(
@@ -82,19 +83,30 @@ class Normalizer:
                 "and dataset_stain_matrix_reference should be None, vice versa and etc."
             )
 
-    def fit(self, target: np.ndarray) -> None:
-        if self.standardize_brightness:
+    def fit(self, reference: np.ndarray) -> Self:
+        target = reference
+        if self.luminosity:
             target, _ = ut.standardize_brightness(target)
         if not ut.has_enough_tissue(target):
             raise ValueError("Macenko fit requires at least 1% tissue in the reference")
-        if self.stain_matrix_target is None:
-            self.stain_matrix_target = _estimate_stain_matrix(target)
-        self.target_concentrations = ut.get_concentrations(
-            target, self.stain_matrix_target
-        )
+        stain_matrix = self.stain_matrix_target
+        if stain_matrix is None:
+            stain_matrix = _estimate_stain_matrix(target)
+        self.target_concentrations = ut.get_concentrations(target, stain_matrix)
+        self.stain_matrix_target = stain_matrix
+        return self
 
-    def get_stain_vectors(self) -> tuple[np.ndarray, np.ndarray | None]:
-        return self.get_99_percentile_saturation_vector(), self.get_he_vector()
+    @property
+    def stain_vectors(self) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Return the reference saturation and stain matrix.
+
+        After a fit, report saturation measured on the fit image. Transform
+        still uses dataset saturation when supplied to the constructor.
+        """
+        saturation = self.dataset_maxC_reference
+        if self.target_concentrations is not None:
+            saturation = self.get_99_percentile_saturation_vector()
+        return saturation, self.stain_matrix_target
 
     def get_99_percentile_saturation_vector(self) -> np.ndarray:
         concentrations = cast(np.ndarray, self.target_concentrations)
@@ -108,15 +120,19 @@ class Normalizer:
 
     def transform(
         self,
-        I: np.ndarray,  # noqa: E741
+        tile: np.ndarray,
         slide_stain_matrix_reference: np.ndarray | None = None,
     ) -> np.ndarray:
-        image = I
-        if self.standardize_brightness:
+        self._require_fitted(
+            self.dataset_maxC_reference is not None
+            or self.target_concentrations is not None
+        )
+        image = tile
+        if self.luminosity:
             image, _ = ut.standardize_brightness(image)
         if not ut.has_enough_tissue(image):
             logger.warning("Macenko transform skipped: less than 1% tissue")
-            return I
+            return tile
         fallback = np.copy(image)
         try:
             if slide_stain_matrix_reference is not None:
@@ -148,7 +164,7 @@ class Normalizer:
 
     def hematoxylin(self, I: np.ndarray) -> np.ndarray:  # noqa: E741
         image = I
-        if self.standardize_brightness:
+        if self.luminosity:
             image, _ = ut.standardize_brightness(image)
         h, w, _ = image.shape
         if not ut.has_enough_tissue(image):
@@ -159,3 +175,7 @@ class Normalizer:
         H = source_concentrations[:, 0].reshape(h, w)
         H = np.exp(-1 * H)
         return H
+
+
+# Preserve the class lookup used by fitted dill pickles until S52.
+Normalizer = MacenkoNormalizer

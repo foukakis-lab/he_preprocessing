@@ -5,11 +5,12 @@ Histological Images. IEEE Transactions on Medical Imaging 35(8), 1962–1971, 20
 """
 
 import logging
-from typing import cast
+from typing import Self, cast
 
 import numpy as np
 
 from . import utils as ut
+from .base import StainNormalizerBase
 
 logger = logging.getLogger(__name__)
 
@@ -49,25 +50,28 @@ def get_stain_matrix(
     return dictionary
 
 
-class Normalizer:
+class VahadaneNormalizer(StainNormalizerBase):
     """Normalize RGB images using a fitted or supplied Vahadane stain matrix."""
 
     def __init__(
         self,
-        standardize_brightness: bool = True,
+        luminosity: bool = True,
         dataset_stain_matrix_reference: np.ndarray | None = None,
     ) -> None:
+        super().__init__(luminosity=luminosity)
         self.stain_matrix_target = dataset_stain_matrix_reference
-        self.standardize_brightness = standardize_brightness
 
-    def fit(self, target: np.ndarray) -> None:
-        if self.standardize_brightness:
+    def fit(self, reference: np.ndarray) -> Self:
+        target = reference
+        if self.luminosity:
             target, _ = ut.standardize_brightness(target)
         if not ut.has_enough_tissue(target):
             raise ValueError("Vahadane fit requires at least 1% tissue")
         self.stain_matrix_target = get_stain_matrix(target)
+        return self
 
-    def get_stain_vectors(self) -> np.ndarray | None:
+    @property
+    def stain_vectors(self) -> np.ndarray | None:
         return self.stain_matrix_target
 
     def target_stains(self) -> np.ndarray:
@@ -75,15 +79,16 @@ class Normalizer:
 
     def transform(
         self,
-        I: np.ndarray,  # noqa: E741
+        tile: np.ndarray,
         slide_stain_matrix_reference: np.ndarray | None = None,
     ) -> np.ndarray:
-        image = I
-        if self.standardize_brightness:
+        self._require_fitted(self.stain_matrix_target is not None)
+        image = tile
+        if self.luminosity:
             image, _ = ut.standardize_brightness(image)
         if not ut.has_enough_tissue(image):
             logger.warning("Vahadane transform skipped: less than 1% tissue")
-            return I
+            return tile
         if slide_stain_matrix_reference is not None:
             stain_matrix_source = slide_stain_matrix_reference
         else:
@@ -101,7 +106,7 @@ class Normalizer:
 
     def hematoxylin(self, I: np.ndarray) -> np.ndarray:  # noqa: E741
         image = I
-        if self.standardize_brightness:
+        if self.luminosity:
             image, _ = ut.standardize_brightness(image)
         fallback = np.copy(image)
         try:
@@ -116,3 +121,7 @@ class Normalizer:
         except Exception as e:
             logger.warning("Error: %s. Returning input image.", e)
             return fallback.astype(np.uint8)
+
+
+# Preserve the class lookup used by fitted dill pickles until S52.
+Normalizer = VahadaneNormalizer

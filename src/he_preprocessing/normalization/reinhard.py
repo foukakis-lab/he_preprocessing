@@ -6,13 +6,14 @@ vol. 21, no. 5, pp. 34–41, Sep. 2001.
 
 import logging
 from collections.abc import Sequence
-from typing import cast
+from typing import Self, cast
 
 import cv2 as cv
 import numpy as np
 from numpy.lib.array_utils import byte_bounds
 
 from . import utils as ut
+from .base import StainNormalizerBase
 
 logger = logging.getLogger(__name__)
 
@@ -108,27 +109,30 @@ def get_mean_std(
     return (m1, m2, m3), (sd1, sd2, sd3)
 
 
-class Normalizer:
+class ReinhardNormalizer(StainNormalizerBase):
     """Normalize RGB images using fitted or supplied LAB statistics."""
 
     def __init__(
         self,
-        standardize_brightness: bool = True,
+        luminosity: bool = True,
         dataset_means: np.ndarray | Sequence[float] | None = None,
         dataset_stds: np.ndarray | Sequence[float] | None = None,
     ) -> None:
+        super().__init__(luminosity=luminosity)
         self.target_means = dataset_means
         self.target_stds = dataset_stds
-        self.standardize_brightness = standardize_brightness
 
-    def fit(self, target: np.ndarray) -> None:
-        if self.standardize_brightness:
+    def fit(self, reference: np.ndarray) -> Self:
+        target = reference
+        if self.luminosity:
             target, _ = ut.standardize_brightness(target)
         means, stds = get_mean_std(target)
         self.target_means = np.array(means).reshape(-1)
         self.target_stds = np.array(stds).reshape(-1)
+        return self
 
-    def get_stain_vectors(
+    @property
+    def stain_vectors(
         self,
     ) -> tuple[
         np.ndarray | Sequence[float] | None, np.ndarray | Sequence[float] | None
@@ -137,12 +141,15 @@ class Normalizer:
 
     def transform(
         self,
-        I: np.ndarray,  # noqa: E741
+        tile: np.ndarray,
         slide_means: np.ndarray | Sequence[float] | None = None,
         slide_stds: np.ndarray | Sequence[float] | None = None,
     ) -> np.ndarray:
-        image = I
-        if self.standardize_brightness:
+        self._require_fitted(
+            self.target_means is not None and self.target_stds is not None
+        )
+        image = tile
+        if self.luminosity:
             image, _ = ut.standardize_brightness(image)
         fallback = np.copy(image)
         try:
@@ -162,3 +169,7 @@ class Normalizer:
         except Exception as e:
             logger.warning("Error: %s. Returning input image.", e)
             return fallback.astype(np.uint8)
+
+
+# Preserve the class lookup used by fitted dill pickles until S52.
+Normalizer = ReinhardNormalizer
