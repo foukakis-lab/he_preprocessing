@@ -1,7 +1,6 @@
 """Filter recipes for RGB images."""
 
 import logging
-import time
 from collections.abc import Mapping
 from functools import reduce
 from os import PathLike
@@ -104,16 +103,12 @@ def apply_image_filters(
     roi_mask: np.ndarray | None = None,
     filters2apply: FilterConfig | Mapping[str, Any] | None = None,
     slide: object = None,
-    debug: bool = False,
 ) -> np.ndarray:
     """Apply the configured filters and optional ROI mask to an RGB image.
 
     ``filters2apply`` is a ``FilterConfig`` or a mapping that is converted with
     ``FilterConfig.from_dict`` (``ValueError`` for missing or unknown keys).
     """
-    if debug:
-        start = time.perf_counter()
-
     assert filters2apply is not None, "Please specify `filters2apply`"
     config = (
         filters2apply
@@ -125,17 +120,17 @@ def apply_image_filters(
     masks = []
 
     if config.green:
-        masks.append(filter_green_channel(rgb, debug=debug))
+        masks.append(filter_green_channel(rgb))
     if config.grays:
-        masks.append(filter_grays(rgb, debug=debug))
+        masks.append(filter_grays(rgb))
     if config.redPen:
-        masks.append(closing(filter_red_pen(rgb, debug=debug), mode="ignore"))
+        masks.append(closing(filter_red_pen(rgb), mode="ignore"))
     if config.greenPen:
-        masks.append(closing(filter_green_pen(rgb, debug=debug), mode="ignore"))
+        masks.append(closing(filter_green_pen(rgb), mode="ignore"))
     if config.bluePen:
-        masks.append(closing(filter_blue_pen(rgb, debug=debug), mode="ignore"))
+        masks.append(closing(filter_blue_pen(rgb), mode="ignore"))
     if config.remove_microtome_artifacts:
-        masks.append(get_microtome_artifact(rgb, debug=debug))
+        masks.append(get_microtome_artifact(rgb))
 
     if config.stain_norm:
         rgb = _normalize_stains(rgb.astype(np.uint8), config, slide)
@@ -149,9 +144,8 @@ def apply_image_filters(
     if config.remove_small_objects and not masks:
         masks.append(
             filter_threshold(
-                filter_invert(filter_rgb_to_grayscale(rgb, debug=debug)),
+                filter_invert(filter_rgb_to_grayscale(rgb)),
                 30,
-                debug=debug,
             )
         )
 
@@ -161,7 +155,7 @@ def apply_image_filters(
 
     if config.remove_small_objects:
         mask_remove_small = filter_remove_small_objects(
-            all_masks, min_size=500, output_type="bool", debug=debug
+            all_masks, min_size=500, output_type="bool"
         )
         img = mask_rgb(rgb, mask_remove_small)
     else:
@@ -174,8 +168,6 @@ def apply_image_filters(
     if tile_size is not None and (img.shape[0] < tile_size or img.shape[1] < tile_size):
         img = pad_image(img, tile_size, config.constant_pad_value)
 
-    if debug:
-        logger.debug("Image filtering: %.3f s", time.perf_counter() - start)
     return img
 
 
@@ -184,11 +176,10 @@ def apply_filters_to_image(
     roi_f: str | PathLike[str] | None = None,
     slide: object = None,
     filters2apply: FilterConfig | Mapping[str, Any] | None = None,
-    debug: bool = False,
 ) -> np.ndarray:
     """Filter an RGB image with an optional ROI mask loaded from a file."""
     img = np.asarray(np_img)
     roi = open_image_np(roi_f) if roi_f is not None else None
     return apply_image_filters(
-        img, roi_mask=roi, filters2apply=filters2apply, slide=slide, debug=debug
+        img, roi_mask=roi, filters2apply=filters2apply, slide=slide
     )

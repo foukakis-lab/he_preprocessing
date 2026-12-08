@@ -1,4 +1,3 @@
-import logging
 import warnings
 
 import numpy as np
@@ -171,41 +170,6 @@ def test_normalize_per_tissue_area_no_tissue_is_inf():
     assert tissue.normalize_per_tissue_area(white, 5.0) == np.inf
 
 
-def _debug_cases():
-    return {
-        "keep_tile": (
-            lambda t, d: tissue.keep_tile(t, 256, 0.5, 0.2, None, False, d),
-            "Keep tile",
-        ),
-        "bw_histogram": (lambda t, d: tissue.bw_histogram(t, debug=d), "BW Histogram"),
-        "otsu_threshold": (
-            lambda t, d: tissue.otsu_threshold(t, debug=d),
-            "Otsu Threshold",
-        ),
-        "tissue_percent_otsu": (
-            lambda t, d: tissue.tissue_percent_otsu(t, debug=d),
-            "Tissue Percentage Otsu",
-        ),
-        "background_percent_otsu": (
-            lambda t, d: tissue.background_percent_otsu(t, debug=d),
-            "Background Percentage Otsu",
-        ),
-    }
-
-
-@pytest.mark.parametrize("name", list(_debug_cases()))
-def test_debug_logs_label_and_keeps_value(name, caplog):
-    func, label = _debug_cases()[name]
-    tile = _tile(256, 256, seed=3)
-    expected = func(tile, False)
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.tissue"):
-        got = func(tile, True)
-    assert np.array_equal(got, expected)
-    assert any(
-        r.levelno == logging.DEBUG and label in r.getMessage() for r in caplog.records
-    )
-
-
 @pytest.mark.parametrize(
     "func",
     [
@@ -236,13 +200,6 @@ def test_tissue_percent_otsu_rejects_float_threshold():
     tile = _tile(16, 16, seed=5)
     with pytest.raises(TypeError):
         tissue.tissue_percent_otsu(tile, threshold=200.0)
-
-
-def test_keep_tile_positional_order_with_debug_last():
-    tile = _tile(256, 256, seed=6)
-    assert tissue.keep_tile(tile, 256, 0.5, 0.2, None, False, True) == tissue.keep_tile(
-        tile, 256, 0.5
-    )
 
 
 # --- otsu_threshold (S25b) ---------------------------------------------------

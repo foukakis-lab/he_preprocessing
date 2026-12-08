@@ -1,7 +1,6 @@
 """Basic mask operations."""
 
 import logging
-import time
 
 import numpy as np
 
@@ -78,19 +77,16 @@ def uint8_to_bool(np_img: np.ndarray) -> np.ndarray:
     return result
 
 
-def mask_percent(np_img: np.ndarray, debug: bool = False) -> float:
+def mask_percent(np_img: np.ndarray) -> float:
     """
     Determine the percentage of a NumPy array that is masked (how many of the
     values are 0 values). Integer channels are summed without overflow.
 
     Args:
       np_img: Image as a NumPy array.
-      debug: Show debug info if True.
     Returns:
       The percentage of the NumPy array that is masked.
     """
-    if debug:
-        start = time.perf_counter()
     if (len(np_img.shape) == 3) and (np_img.shape[2] == 3):
         if np.issubdtype(np_img.dtype, np.integer):
             np_img = np_img.astype(np.int64)
@@ -98,7 +94,4 @@ def mask_percent(np_img: np.ndarray, debug: bool = False) -> float:
         mask_percentage = float(100 - np.count_nonzero(np_sum) / np_sum.size * 100)
     else:
         mask_percentage = float(100 - np.count_nonzero(np_img) / np_img.size * 100)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug("Mask Percentage: %s (%.3f s)", mask_percentage, elapsed)
     return mask_percentage

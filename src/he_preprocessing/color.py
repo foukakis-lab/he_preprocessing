@@ -1,7 +1,6 @@
 """Colour-space conversions and simple intensity filters."""
 
 import logging
-import time
 
 import numpy as np
 import skimage.color as sk_color
@@ -183,7 +182,7 @@ def od2rgb(OD: np.ndarray) -> np.ndarray:
 
 
 def filter_rgb_to_grayscale(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
+    np_img: np.ndarray, output_type: str = "uint8"
 ) -> np.ndarray:
     """
     Convert an RGB NumPy array to a grayscale NumPy array.
@@ -193,61 +192,37 @@ def filter_rgb_to_grayscale(
     Args:
       np_img: RGB Image as a NumPy array.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
 
     Returns:
       Grayscale image as NumPy array with shape (h, w).
     """
-    if debug:
-        start = time.perf_counter()
     # # Another common RGB ratio possibility: [0.299, 0.587, 0.114]
     # grayscale = np.dot(np_img[..., :3], [0.2125, 0.7154, 0.0721])
     grayscale = rgb2gray(np_img)
     if output_type == "float":
         grayscale = grayscale / 255.0
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Gray: shape=%s dtype=%s (%.3f s)",
-            grayscale.shape,
-            grayscale.dtype,
-            elapsed,
-        )
     return grayscale
 
 
-def filter_invert(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
-) -> np.ndarray:
+def filter_invert(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
     """
     Invert image array (black->white, white->black)
 
     Args:
       np_img: RGB Image as a NumPy array.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
 
     Returns:
       Inverted image.
     """
-    if debug:
-        start = time.perf_counter()
     inverted = invert(np_img)
     if output_type == "float":
         inverted = (inverted / 255).astype("float")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Inverted: shape=%s dtype=%s (%.3f s)",
-            inverted.shape,
-            inverted.dtype,
-            elapsed,
-        )
     return inverted
 
 
 def filter_contrast_stretch(
-    np_img: np.ndarray, low: int = 40, high: int = 60, debug: bool = False
+    np_img: np.ndarray, low: int = 40, high: int = 60
 ) -> np.ndarray:
     """
     Filter image (gray or RGB) using contrast stretching to increase contrast
@@ -257,22 +232,11 @@ def filter_contrast_stretch(
       np_img: Image as a NumPy array (gray or RGB).
       low: Range low value (0 to 255).
       high: Range high value (0 to 255).
-      debug: Show debug info if True.
 
     Returns:
       Image as NumPy array with contrast enhanced.
     """
-    if debug:
-        start = time.perf_counter()
     stretched = contrast_stretch(np_img, low, high)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Contrast Stretch: shape=%s dtype=%s (%.3f s)",
-            stretched.shape,
-            stretched.dtype,
-            elapsed,
-        )
     return stretched
 
 
@@ -280,7 +244,6 @@ def filter_histogram_equalization(
     np_img: np.ndarray,
     nbins: int = 256,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image (gray or RGB) using histogram equalization to increase
@@ -290,15 +253,12 @@ def filter_histogram_equalization(
       np_img: Image as a NumPy array (gray or RGB).
       nbins: Number of histogram bins.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
 
     Returns:
        NumPy array with contrast enhanced by histogram equalization:
        float64 in [0, 1] if output_type is "float" (whatever the input dtype),
        otherwise uint8 (the float result multiplied once by 255).
     """
-    if debug:
-        start = time.perf_counter()
     # if uint8 type and nbins is specified, convert to float so that nbins can
     # be a value besides 256
     if np_img.dtype == "uint8" and nbins != 256:
@@ -306,14 +266,6 @@ def filter_histogram_equalization(
     hist_equ = sk_exposure.equalize_hist(np_img, nbins=nbins)
     if output_type != "float":
         hist_equ = (hist_equ * 255).astype("uint8")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Hist Equalization: shape=%s dtype=%s (%.3f s)",
-            hist_equ.shape,
-            hist_equ.dtype,
-            elapsed,
-        )
     return hist_equ
 
 
@@ -322,7 +274,6 @@ def filter_adaptive_equalization(
     nbins: int = 256,
     clip_limit: float = 0.01,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image (gray or RGB) using adaptive equalization to increase contrast
@@ -333,33 +284,20 @@ def filter_adaptive_equalization(
       nbins: Number of histogram bins.
       clip_limit: Clipping limit where higher value increases contrast.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
 
     Returns:
        NumPy array (float or uint8) with contrast enhanced by adaptive
        equalization.
     """
-    if debug:
-        start = time.perf_counter()
     adapt_equ = sk_exposure.equalize_adapthist(
         np_img, nbins=nbins, clip_limit=clip_limit
     )
     if output_type != "float":
         adapt_equ = (adapt_equ * 255).astype("uint8")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Adapt Equalization: shape=%s dtype=%s (%.3f s)",
-            adapt_equ.shape,
-            adapt_equ.dtype,
-            elapsed,
-        )
     return adapt_equ
 
 
-def filter_local_equalization(
-    np_img: np.ndarray, disk_size: int = 50, debug: bool = False
-) -> np.ndarray:
+def filter_local_equalization(np_img: np.ndarray, disk_size: int = 50) -> np.ndarray:
     """
     Filter image (gray) using local equalization, which uses local histograms
     based on the disk structuring element.
@@ -368,57 +306,36 @@ def filter_local_equalization(
       np_img: Image as a NumPy array.
       disk_size: Radius of the disk structuring element used for the local
         histograms.
-      debug: Show debug info if True.
 
     Returns:
       NumPy array with contrast enhanced using local equalization.
     """
-    if debug:
-        start = time.perf_counter()
     if np_img.shape[-1] == 3:
         np_img = rgb2gray(np_img)
     local_equ = sk_filters.rank.equalize(
         np_img, footprint=sk_morphology.disk(disk_size)
     )
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Local Equalization: shape=%s dtype=%s (%.3f s)",
-            local_equ.shape,
-            local_equ.dtype,
-            elapsed,
-        )
     return local_equ
 
 
-def filter_rgb_to_hed(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
-) -> np.ndarray:
+def filter_rgb_to_hed(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
     """
     Filter RGB channels to HED (Hematoxylin - Eosin - Diaminobenzidine) channels.
     Args:
       np_img: RGB image as a NumPy array.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (float or uint8) with HED channels.
     """
-    if debug:
-        start = time.perf_counter()
     hed = rgb2hed(np_img)
     if output_type == "float":
         hed = sk_exposure.rescale_intensity(hed, out_range=(0.0, 1.0))
     else:
         hed = (sk_exposure.rescale_intensity(hed, out_range=(0, 255))).astype("uint8")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "RGB to HED: shape=%s dtype=%s (%.3f s)", hed.shape, hed.dtype, elapsed
-        )
     return hed
 
 
-def filter_rgb_to_hsd(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+def filter_rgb_to_hsd(np_img: np.ndarray) -> np.ndarray:
     """
     Filter RGB channels to HSD (Hue, Saturation, Density).
     Ref:
@@ -426,22 +343,14 @@ def filter_rgb_to_hsd(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
         Recognition in Digital Images From Transmitted Light Microscopy
     Args:
       np_img: RGB image as a NumPy array.
-      debug: Show debug info if True.
     Returns:
       Image as NumPy array in HSD representation.
     """
-    if debug:
-        start = time.perf_counter()
     hsd = rgb2hsd(np_img)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "RGB to HSD: shape=%s dtype=%s (%.3f s)", hsd.shape, hsd.dtype, elapsed
-        )
     return hsd
 
 
-def filter_hsd_to_rgb(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+def filter_hsd_to_rgb(np_img: np.ndarray) -> np.ndarray:
     """
     Filter HSD channels to RGB.
     Ref:
@@ -449,38 +358,22 @@ def filter_hsd_to_rgb(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
         Recognition in Digital Images From Transmitted Light Microscopy
     Args:
       np_img: HSD image as a NumPy array.
-      debug: Show debug info if True.
     Returns:
       Image as NumPy array in RGB representation.
     """
-    if debug:
-        start = time.perf_counter()
     rgb = hsd2rgb(np_img)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "HSD to RGB: shape=%s dtype=%s (%.3f s)", rgb.shape, rgb.dtype, elapsed
-        )
     return rgb
 
 
-def filter_rgb_to_hsv(np_img: np.ndarray, debug: bool = False) -> np.ndarray:
+def filter_rgb_to_hsv(np_img: np.ndarray) -> np.ndarray:
     """
     Filter RGB channels to HSV (Hue, Saturation, Value).
     Args:
       np_img: RGB image as a NumPy array.
-      debug: Show debug info if True.
     Returns:
       Image as NumPy array in HSV representation.
     """
-    if debug:
-        start = time.perf_counter()
     hsv = rgb2hsv(np_img)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "RGB to HSV: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
-        )
     return hsv
 
 
@@ -488,7 +381,6 @@ def filter_hsv_to_h(
     hsv: np.ndarray,
     flatten: bool = False,
     output_type: str = "int",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Obtain hue values from HSV NumPy array as a 1-dimensional array. If output
@@ -500,79 +392,50 @@ def filter_hsv_to_h(
       flatten: Control whether hue channel is flattened.
       output_type: Type of array to return (float or int).
       display_np_info: If True, display NumPy array info and filter time.
-      debug: Show debug info if True.
     Returns:
       Hue values (float or int) as a 1-dimensional NumPy array.
     """
-    if debug:
-        start = time.perf_counter()
     h = hsv[:, :, 0]
     if flatten:
         h = h.flatten()
     if output_type == "int":
         h = h * 360
         h = h.astype("int")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "HSV to H: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
-        )
     return h
 
 
-def filter_hsv_to_s(
-    hsv: np.ndarray, flatten: bool = False, debug: bool = False
-) -> np.ndarray:
+def filter_hsv_to_s(hsv: np.ndarray, flatten: bool = False) -> np.ndarray:
     """
     Experimental HSV to S (saturation).
     Args:
       hsv:  HSV image as a NumPy array.
       flatten: Control whether hue channel is flattened.
-      debug: Show debug info if True.
     Returns:
       Saturation values as a 1-dimensional NumPy array.
     """
-    if debug:
-        start = time.perf_counter()
     s = hsv[:, :, 1]
     if flatten:
         s = s.flatten()
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "HSV to S: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
-        )
     return s
 
 
-def filter_hsv_to_v(
-    hsv: np.ndarray, flatten: bool = False, debug: bool = False
-) -> np.ndarray:
+def filter_hsv_to_v(hsv: np.ndarray, flatten: bool = False) -> np.ndarray:
     """
     Experimental HSV to V (value).
     Args:
       hsv:  HSV image as a NumPy array.
       flatten: Control whether hue channel is flattened.
-      debug: Show debug info if True.
     Returns:
       Value values as a 1-dimensional NumPy array.
     """
-    if debug:
-        start = time.perf_counter()
     v = hsv[:, :, 2]
     if flatten:
         v = v.flatten()
-    if debug:
-        elapsed = time.perf_counter() - start
-        # The old label said "HSV to S" here; kept verbatim (a move).
-        logger.debug(
-            "HSV to S: shape=%s dtype=%s (%.3f s)", hsv.shape, hsv.dtype, elapsed
-        )
     return v
 
 
 def filter_hed_to_hematoxylin(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
+    np_img: np.ndarray, output_type: str = "uint8"
 ) -> np.ndarray:
     """
     Obtain Hematoxylin channel from HED NumPy array and rescale it (for example, to
@@ -580,57 +443,33 @@ def filter_hed_to_hematoxylin(
     Args:
       np_img: HED image as a NumPy array.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array for Hematoxylin channel.
     """
-    if debug:
-        start = time.perf_counter()
     hema = np_img[:, :, 0]
     if output_type == "float":
         hema = sk_exposure.rescale_intensity(hema, out_range=(0.0, 1.0))
     else:
         hema = (sk_exposure.rescale_intensity(hema, out_range=(0, 255))).astype("uint8")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "HED to Hematoxylin: shape=%s dtype=%s (%.3f s)",
-            hema.shape,
-            hema.dtype,
-            elapsed,
-        )
     return hema
 
 
-def filter_hed_to_eosin(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
-) -> np.ndarray:
+def filter_hed_to_eosin(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
     """
     Obtain Eosin channel from HED NumPy array and rescale it (for example, to
     0 to 255 for uint8) for increased contrast.
     Args:
       np_img: HED image as a NumPy array.
       output_type: Type of array to return (float or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array for Eosin channel.
     """
-    if debug:
-        start = time.perf_counter()
     eosin = np_img[:, :, 1]
     if output_type == "float":
         eosin = sk_exposure.rescale_intensity(eosin, out_range=(0.0, 1.0))
     else:
         eosin = (sk_exposure.rescale_intensity(eosin, out_range=(0, 255))).astype(
             "uint8"
-        )
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "HED to Eosin: shape=%s dtype=%s (%.3f s)",
-            eosin.shape,
-            eosin.dtype,
-            elapsed,
         )
     return eosin
 
@@ -647,5 +486,5 @@ def rgb_to_hues(rgb: np.ndarray) -> np.ndarray:
       2-dimensional (H, W) integer array of hue values in degrees (0-359;
       the HSV hue in [0, 1) times 360, truncated to int)
     """
-    hsv = filter_rgb_to_hsv(rgb, debug=False)
-    return filter_hsv_to_h(hsv, debug=False)
+    hsv = filter_rgb_to_hsv(rgb)
+    return filter_hsv_to_h(hsv)

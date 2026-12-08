@@ -77,12 +77,10 @@ from he_preprocessing.tissue import (  # noqa: F401
     otsu_threshold,
     tissue_percent_otsu,
 )
-from he_preprocessing.utils.image import np_info
-from he_preprocessing.utils.timer import Timer
 
 
 def filter_rag_threshold(
-    np_img, compactness=10, n_segments=800, threshold=9, debug=False
+    np_img, compactness=10, n_segments=800, threshold=9
 ):
     """
     Use K-means segmentation to segment RGB image, build region adjacency graph based on the segments, combine similar regions based on threshold value, and then output these resulting region segments.
@@ -91,21 +89,16 @@ def filter_rag_threshold(
       compactness: Color proximity versus space proximity factor.
       n_segments: The number of segments.
       threshold: Threshold value for combining regions.
-      debug: Show debug info if True.
     Returns:
       NumPy array (uint8) representing 3-channel RGB image where each segment has been colored based on the average
       color for that segment (and similar segments have been combined).
     """
-    if debug:
-        t = Timer()
     labels = sk_segmentation.slic(
         np_img, compactness=compactness, n_segments=n_segments
     )
     g = sk_future.graph.rag_mean_color(np_img, labels)
     labels2 = sk_future.graph.cut_threshold(labels, g, threshold)
     result = sk_color.label2rgb(labels2, np_img, kind="avg")
-    if debug:
-        np_info(result, "RAG Threshold", t.elapsed(), debug=(debug))
     return result
 
 
@@ -115,13 +108,12 @@ def apply_filters_to_image(
     slide=None,
     filters2apply=None,
     save=False,
-    debug=False,
 ):
     """Return filtered pixels and the legacy empty info dictionary.
 
     ``save`` is an inert compatibility parameter for callers using ``save=False``.
     """
     pixels = _apply_filters_to_image(
-        np_img, roi_f=roi_f, slide=slide, filters2apply=filters2apply, debug=debug
+        np_img, roi_f=roi_f, slide=slide, filters2apply=filters2apply
     )
     return pixels, {}

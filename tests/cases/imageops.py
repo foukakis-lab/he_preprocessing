@@ -61,8 +61,8 @@ def _build_stack(images, name, gray=False):
 
 
 _ALL_HEAVY_ERR = {
-    n: "AssertionError: 4 images are not divisible into 3 columns "
-    "(becomes ValueError in S54); unit-tested"
+    n: "ValueError (was AssertionError): 4 images are not divisible into 3 "
+    "columns; unit-tested"
     for n in inputs.HEAVY
 }
 
@@ -122,8 +122,8 @@ SYNTHETIC = [
         inputs.HEAVY,
         lambda images, name: imageops.pad_image(images[name], 256),
         no_reference={
-            "nonsquare_200x300": "AssertionError: 300 > 256 "
-            "(becomes ValueError in S54); unit-tested"
+            "nonsquare_200x300": "ValueError (was AssertionError): 300 > 256; "
+            "unit-tested"
         },
     ),
     RefCase(

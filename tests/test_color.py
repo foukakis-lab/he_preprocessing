@@ -108,16 +108,6 @@ _FILTERS = [
 ]
 
 
-_DEBUG_LABELS = {
-    "filter_rgb_to_grayscale": "Gray",
-    "filter_invert": "Inverted",
-    "filter_contrast_stretch": "Contrast Stretch",
-    "filter_histogram_equalization": "Hist Equalization",
-    "filter_adaptive_equalization": "Adapt Equalization",
-    "filter_local_equalization": "Local Equalization",
-}
-
-
 def _filter_img():
     return np.random.default_rng(5).integers(0, 256, (40, 40, 3), dtype=np.uint8)
 
@@ -129,21 +119,6 @@ def test_filter_does_not_write_input(func):
     ro = _readonly(img)
     func(ro)
     assert np.array_equal(ro, img)
-
-
-@pytest.mark.filterwarnings("ignore:This might be a color image")
-@pytest.mark.parametrize("func", _FILTERS, ids=lambda f: f.__name__)
-def test_filter_debug_logs_once(func, caplog):
-    img = _filter_img()
-    with caplog.at_level("DEBUG", logger="he_preprocessing.color"):
-        plain = func(img)
-        assert not caplog.records
-        logged = func(img, debug=True)
-    records = [r for r in caplog.records if r.name == "he_preprocessing.color"]
-    assert len(records) == 1
-    assert records[0].levelname == "DEBUG"
-    assert records[0].getMessage().startswith(_DEBUG_LABELS[func.__name__] + ": ")
-    assert np.array_equal(plain, logged)
 
 
 def _gray_img():
@@ -244,21 +219,6 @@ def test_hsv_to_h_does_not_write_input(flatten, output_type):
         assert np.array_equal(
             out, (hsv[:, :, 0] * 360).astype("int").reshape(out.shape)
         )
-
-
-@pytest.mark.parametrize("name", _STAGE_FILTERS)
-def test_stage_filter_debug_logs_once(name, caplog):
-    x = _stage_input(name)
-    func = getattr(color, name)
-    with caplog.at_level("DEBUG", logger="he_preprocessing.color"):
-        plain = func(x)
-        assert not caplog.records
-        logged = func(x, debug=True)
-    records = [r for r in caplog.records if r.name == "he_preprocessing.color"]
-    assert len(records) == 1
-    assert records[0].levelname == "DEBUG"
-    assert _STAGE_LABELS[name] in records[0].getMessage()
-    assert np.array_equal(plain, logged)
 
 
 def test_filter_rgb_to_hsd_tile_equals_rgb2hsd():

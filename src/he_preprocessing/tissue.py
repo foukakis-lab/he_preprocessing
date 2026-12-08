@@ -1,7 +1,6 @@
 """Tissue detection on tiles."""
 
 import logging
-import time
 from operator import index
 from typing import Any
 
@@ -82,9 +81,7 @@ def rgb2gray_2(tile: np.ndarray) -> np.ndarray:
     return tile
 
 
-def bw_histogram(
-    np_img: np.ndarray, max_value: Any = "auto", debug: bool = False
-) -> np.ndarray:
+def bw_histogram(np_img: np.ndarray, max_value: Any = "auto") -> np.ndarray:
     """
     Get the histogram of the grayscale version of an image
     Args:
@@ -93,12 +90,9 @@ def bw_histogram(
                  Auto means that it will be either 255 if maximum value
                  is more than 1, otherwise it will be 1. It will be either
                  255 for 8-bit images or 1 if the image is normalized.
-      debug: Show debug info if True.
     Returns:
       histogram
     """
-    if debug:
-        start = time.perf_counter()
     if len(np_img.shape) == 3 and np_img.shape[-1] == 3:
         bw = rgb2gray(np_img)
     else:
@@ -110,13 +104,6 @@ def bw_histogram(
             max_value = 1
     np_hist, _ = np.histogram(bw, bins=256, range=(0, max_value))
     np_hist = np_hist.astype(float)
-    if debug:
-        logger.debug(
-            "BW Histogram: shape=%s dtype=%s (%.3f s)",
-            np_hist.shape,
-            np_hist.dtype,
-            time.perf_counter() - start,
-        )
     return np_hist
 
 
@@ -158,7 +145,6 @@ def keep_tile(
     pens_threshold: float = 0.2,
     roi_mask: np.ndarray | None = None,
     pad: bool = False,
-    debug: bool = False,
 ) -> bool:
     """
     Determine if a tile should be kept.
@@ -178,12 +164,9 @@ def keep_tile(
         gives False. With pad=True the mask is padded like the tile (padding
         is outside the ROI). A mask of a different height or width raises
         ValueError. Neither tile nor mask is modified.
-      debug: Show debug info if True.
     Returns:
       A Boolean indicating whether a tile should be kept for future usage.
     """
-    if debug:
-        start = time.perf_counter()
     roi = None
     if roi_mask is not None:
         roi = uint8_to_bool(roi_mask)
@@ -225,8 +208,6 @@ def keep_tile(
     # else:
     #     check = check and False
 
-    if debug:
-        logger.debug("Keep tile: %s (%.3f s)", check, time.perf_counter() - start)
     return check
 
 
@@ -290,7 +271,7 @@ def get_tissue_mask(np_img: np.ndarray, method: str = "od") -> np.ndarray:
         raise ValueError("method should be either 'morph' or 'od'.")
 
 
-def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
+def otsu_threshold(np_img: np.ndarray) -> np.integer:
     """
     Determine the otsu's threshold to binarize the image.
 
@@ -302,15 +283,12 @@ def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
 
     Args:
       np_img: Image as a NumPy array.
-      debug: Show debug info if True.
     Returns:
       Threshold value (a bin index, 0-254).
     """
     # heavily inspired by scikit-image otsu implementation
     # https://github.com/scikit-image/scikit-image/blob/master/skimage/filters/thresholding.py#L237
-    if debug:
-        start = time.perf_counter()
-    np_hist = bw_histogram(np_img, debug=debug)
+    np_hist = bw_histogram(np_img)
 
     bins = np.arange(256)
 
@@ -333,16 +311,10 @@ def otsu_threshold(np_img: np.ndarray, debug: bool = False) -> np.integer:
 
     idx = np.argmax(variance12)
     otsu_th = bins[:-1][idx]
-    if debug:
-        logger.debug(
-            "Otsu Threshold: %s (%.3f s)", otsu_th, time.perf_counter() - start
-        )
     return otsu_th
 
 
-def tissue_percent_otsu(
-    np_img: np.ndarray, threshold: Any = None, debug: bool = False
-) -> Any:
+def tissue_percent_otsu(np_img: np.ndarray, threshold: Any = None) -> Any:
     """
     Determine the fraction (0-1) of a NumPy array that is tissue.
 
@@ -352,30 +324,19 @@ def tissue_percent_otsu(
       np_img: Image as a NumPy array.
       threshold: Last tissue bin, as an integer index. Default:
         ``otsu_threshold(np_img)``.
-      debug: Show debug info if True.
     Returns:
       The fraction (0-1) of the NumPy array that is tissue.
     """
-    if debug:
-        start = time.perf_counter()
     if threshold is None:
-        threshold = otsu_threshold(np_img, debug=debug)
+        threshold = otsu_threshold(np_img)
 
-    np_tile_hist = bw_histogram(np_img, debug=debug)
+    np_tile_hist = bw_histogram(np_img)
     tissue_end = max(0, index(threshold) + 1)
     tissue_perc = np.sum(np_tile_hist[:tissue_end]) / np.sum(np_tile_hist)
-    if debug:
-        logger.debug(
-            "Tissue Percentage Otsu: %s (%.3f s)",
-            tissue_perc,
-            time.perf_counter() - start,
-        )
     return tissue_perc
 
 
-def background_percent_otsu(
-    np_img: np.ndarray, threshold: Any = None, debug: bool = False
-) -> Any:
+def background_percent_otsu(np_img: np.ndarray, threshold: Any = None) -> Any:
     """
     Determine the fraction (0-1) of a NumPy array that is not tissue:
     ``1 - tissue_percent_otsu``.
@@ -384,13 +345,7 @@ def background_percent_otsu(
       np_img: Image as a NumPy array.
       threshold: Threshold to binarize image; an int, see
         ``tissue_percent_otsu``. Default: ``otsu_threshold(np_img)``.
-      debug: Show debug info if True.
     Returns:
       The fraction (0-1) of the NumPy array that is not tissue.
     """
-    if debug:
-        start = time.perf_counter()
-        logger.debug(
-            "Background Percentage Otsu: (%.3f s)", time.perf_counter() - start
-        )
-    return 1.0 - tissue_percent_otsu(np_img, threshold, debug=debug)
+    return 1.0 - tissue_percent_otsu(np_img, threshold)

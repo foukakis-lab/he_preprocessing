@@ -1,4 +1,3 @@
-import logging
 import warnings
 
 import numpy as np
@@ -86,19 +85,6 @@ def test_mask_rgb_treats_uint8_masks_as_boolean(foreground, background, per_chan
 
     np.testing.assert_array_equal(
         masks.mask_rgb(image, mask, background=background), expected, strict=True
-    )
-
-
-def test_mask_percent_debug_logs_and_matches(caplog):
-    img = np.zeros((4, 4), np.uint8)
-    img[:2] = 1
-    expected = masks.mask_percent(img)
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.core"):
-        got = masks.mask_percent(img, debug=True)
-    assert got == expected == 50.0
-    assert any(
-        r.levelno == logging.DEBUG and "Mask Percentage" in r.getMessage()
-        for r in caplog.records
     )
 
 
@@ -204,27 +190,6 @@ def test_color_filters_do_not_modify_input(color_img, label, output_type):
     assert out.shape == (8, 8)
 
 
-@pytest.mark.parametrize("label", list(_COLOR_CALLS))
-def test_color_filters_debug_logs_and_matches(color_img, label, caplog):
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.color"):
-        got = _COLOR_CALLS[label](color_img, debug=True)
-    assert any(
-        r.levelno == logging.DEBUG
-        and r.name == "he_preprocessing.masks.color"
-        and label in r.getMessage()
-        for r in caplog.records
-    )
-    assert np.array_equal(got, _COLOR_CALLS[label](color_img, debug=False))
-
-
-def test_filter_green_channel_overmask_debug_message(caplog):
-    img = np.full((4, 4, 3), 50, np.uint8)
-    img[..., 1] = 0  # green 0 -> 100 % masked -> overmask recursion
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.color"):
-        masks.filter_green_channel(img, debug=True)
-    assert any("overmask threshold" in r.getMessage() for r in caplog.records)
-
-
 def _recursing_near_white_tile():
     img = np.full((10, 10, 3), 230, np.uint8)
     img[..., 1] = 245  # masked out until the third retry (thresh 249)
@@ -263,19 +228,6 @@ def test_pen_filters_do_not_modify_input(color_img, label, output_type):
     out = _PEN_CALLS[label](color_img, output_type=output_type)
     assert np.array_equal(color_img, before)
     assert out.shape == (8, 8)
-
-
-@pytest.mark.parametrize("label", list(_PEN_CALLS))
-def test_pen_filters_debug_logs_and_matches(color_img, label, caplog):
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.pens"):
-        got = _PEN_CALLS[label](color_img, debug=True)
-    assert any(
-        r.levelno == logging.DEBUG
-        and r.name == "he_preprocessing.masks.pens"
-        and label in r.getMessage()
-        for r in caplog.records
-    )
-    assert np.array_equal(got, _PEN_CALLS[label](color_img, debug=False))
 
 
 # One pixel inside a threshold triple of each pen filter (False = masked out),
@@ -377,30 +329,6 @@ def test_kmeans_and_microtome_do_not_modify_input():
     masks.filter_kmeans_segmentation(img, n_segments=10)
     masks.get_microtome_artifact(img)
     assert np.array_equal(img, before)
-
-
-_DEBUG_CALLS = {
-    **_MORPH_CALLS,
-    "K-Means Segmentation": lambda img, **kw: masks.filter_kmeans_segmentation(
-        np.dstack([img] * 3), n_segments=10, **kw
-    ),
-    "Mask RGB": lambda img, **kw: masks.get_microtome_artifact(
-        np.dstack([img] * 3), **kw
-    ),
-}
-
-
-@pytest.mark.parametrize("label", list(_DEBUG_CALLS))
-def test_morphology_filters_debug_logs_and_matches(gray_img, label, caplog):
-    with caplog.at_level(logging.DEBUG, logger="he_preprocessing.masks.morphology"):
-        got = _DEBUG_CALLS[label](gray_img, debug=True)
-    assert any(
-        r.levelno == logging.DEBUG
-        and r.name == "he_preprocessing.masks.morphology"
-        and label in r.getMessage()
-        for r in caplog.records
-    )
-    assert np.array_equal(got, _DEBUG_CALLS[label](gray_img, debug=False))
 
 
 @pytest.mark.parametrize(

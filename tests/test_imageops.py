@@ -11,13 +11,13 @@ from he_preprocessing.imageops import (
 )
 
 
-def test_create_mosaic_indivisible_columns_asserts():
-    with pytest.raises(AssertionError):
+def test_create_mosaic_indivisible_columns_raises():
+    with pytest.raises(ValueError):
         create_mosaic(np.zeros((4, 8, 8, 3), np.uint8), ncols=3)
 
 
-def test_pad_image_larger_than_size_asserts():
-    with pytest.raises(AssertionError):
+def test_pad_image_larger_than_size_raises():
+    with pytest.raises(ValueError):
         pad_image(np.zeros((200, 300, 3), np.uint8), 256)
 
 

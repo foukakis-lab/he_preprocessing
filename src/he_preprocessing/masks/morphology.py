@@ -2,7 +2,6 @@
 
 import logging
 import math
-import time
 
 import cv2 as cv
 import numpy as np
@@ -22,7 +21,6 @@ def filter_kmeans_segmentation(
     np_img: np.ndarray,
     compactness: float = 10,
     n_segments: int = 800,
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Use K-means segmentation (color/space proximity) to segment RGB image where
@@ -31,25 +29,14 @@ def filter_kmeans_segmentation(
       np_img: Binary image as a NumPy array.
       compactness: Color proximity versus space proximity factor.
       n_segments: The number of segments.
-      debug: Show debug info if True.
     Returns:
       NumPy array (uint8) representing 3-channel RGB image where each segment has
       been colored based on the average color for that segment.
     """
-    if debug:
-        start = time.perf_counter()
     labels = sk_segmentation.slic(
         np_img, compactness=compactness, n_segments=n_segments
     )
     result = sk_color.label2rgb(labels, np_img, kind="avg")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "K-Means Segmentation: shape=%s dtype=%s (%.3f s)",
-            result.shape,
-            result.dtype,
-            elapsed,
-        )
     return result
 
 
@@ -57,7 +44,6 @@ def filter_threshold(
     np_img: np.ndarray,
     threshold: float,
     output_type: str = "bool",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Return mask where a pixel has a value if it exceeds the threshold value.
@@ -65,13 +51,10 @@ def filter_threshold(
       np_img: Binary image as a NumPy array.
       threshold: The threshold value to exceed.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array representing a mask where a pixel has a value (T, 1.0, or 255)
       if the corresponding input array pixel exceeds the threshold value.
     """
-    if debug:
-        start = time.perf_counter()
     result = np_img > threshold
     if output_type == "bool":
         pass
@@ -79,14 +62,6 @@ def filter_threshold(
         result = result.astype(float)
     else:
         result = result.astype("uint8") * 255
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Threshold: shape=%s dtype=%s (%.3f s)",
-            result.shape,
-            result.dtype,
-            elapsed,
-        )
     return result
 
 
@@ -96,7 +71,6 @@ def filter_remove_small_objects(
     avoid_overmask: bool = True,
     overmask_thresh: float = 95,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image to remove small objects (connected components) less than a
@@ -111,12 +85,9 @@ def filter_remove_small_objects(
         threshold percentage value.
       output_type: Type of array to return (bool, float, or uint8). The
         overmask retry returns a bool mask, so output_type is applied once.
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8).
     """
-    if debug:
-        start = time.perf_counter()
 
     rem_sm = np_img.astype(bool)  # make sure mask is boolean
     # old skimage rule: objects smaller than min_size are removed; ceil because
@@ -151,14 +122,6 @@ def filter_remove_small_objects(
     else:
         np_img = np_img.astype("uint8") * 255
 
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Remove Small Objs: shape=%s dtype=%s (%.3f s)",
-            np_img.shape,
-            np_img.dtype,
-            elapsed,
-        )
     return np_img
 
 
@@ -166,7 +129,6 @@ def filter_remove_small_holes(
     np_img: np.ndarray,
     min_size: int = 3000,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image to remove small holes less than a particular size.
@@ -174,12 +136,9 @@ def filter_remove_small_holes(
       np_img: Image as a NumPy array of type bool.
       min_size: Remove small holes below this size.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8).
     """
-    if debug:
-        start = time.perf_counter()
 
     # old skimage rule: holes smaller than min_size are filled (size min_size kept)
     rem_sm = sk_morphology.remove_small_holes(np_img, max_size=math.ceil(min_size) - 1)
@@ -191,14 +150,6 @@ def filter_remove_small_holes(
     else:
         rem_sm = rem_sm.astype("uint8") * 255
 
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Remove Small Holes: shape=%s dtype=%s (%.3f s)",
-            rem_sm.shape,
-            rem_sm.dtype,
-            elapsed,
-        )
     return rem_sm
 
 
@@ -207,7 +158,6 @@ def filter_hysteresis_threshold(
     low: float = 50,
     high: float = 100,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Apply two-level (hysteresis) threshold to an image as a NumPy array,
@@ -218,13 +168,10 @@ def filter_hysteresis_threshold(
       low: Low threshold.
       high: High threshold.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
       pixel above hysteresis threshold.
     """
-    if debug:
-        start = time.perf_counter()
     hyst = sk_filters.apply_hysteresis_threshold(np_img, low, high)
     if output_type == "bool":
         pass
@@ -232,20 +179,10 @@ def filter_hysteresis_threshold(
         hyst = hyst.astype(float)
     else:
         hyst = (255 * hyst).astype("uint8")
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Hysteresis Threshold: shape=%s dtype=%s (%.3f s)",
-            hyst.shape,
-            hyst.dtype,
-            elapsed,
-        )
     return hyst
 
 
-def filter_otsu_threshold(
-    np_img: np.ndarray, output_type: str = "uint8", debug: bool = False
-) -> np.ndarray:
+def filter_otsu_threshold(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
     """
     Compute Otsu threshold on image as a NumPy array and return binary image
     based on pixels above threshold.
@@ -253,13 +190,10 @@ def filter_otsu_threshold(
     Args:
       np_img: Image as a NumPy array.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
       pixel above Otsu threshold.
     """
-    if debug:
-        start = time.perf_counter()
     otsu_thresh_value = sk_filters.threshold_otsu(np_img)
     otsu = np_img > otsu_thresh_value
     if output_type == "bool":
@@ -268,14 +202,6 @@ def filter_otsu_threshold(
         otsu = otsu.astype(float)
     else:
         otsu = otsu.astype("uint8") * 255
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Otsu Threshold: shape=%s dtype=%s (%.3f s)",
-            otsu.shape,
-            otsu.dtype,
-            elapsed,
-        )
     return otsu
 
 
@@ -284,7 +210,6 @@ def filter_entropy(
     neighborhood: int = 9,
     threshold: float = 5,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image based on entropy (complexity).
@@ -295,13 +220,10 @@ def filter_entropy(
         1's).
       threshold: Threshold value.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
       measure of complexity.
     """
-    if debug:
-        start = time.perf_counter()
     if np_img.shape[-1] == 3:
         np_img = filter_rgb_to_grayscale(np_img)
     entr = (
@@ -314,14 +236,6 @@ def filter_entropy(
         entr = entr.astype(float)
     else:
         entr = entr.astype("uint8") * 255
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Entropy: shape=%s dtype=%s (%.3f s)",
-            entr.shape,
-            entr.dtype,
-            elapsed,
-        )
     return entr
 
 
@@ -331,7 +245,6 @@ def filter_canny(
     low_threshold: float | None = None,
     high_threshold: float | None = None,
     output_type: str = "uint8",
-    debug: bool = False,
 ) -> np.ndarray:
     """
     Filter image based on Canny algorithm edges.
@@ -342,13 +255,10 @@ def filter_canny(
       low_threshold: Low hysteresis threshold value.
       high_threshold: High hysteresis threshold value.
       output_type: Type of array to return (bool, float, or uint8).
-      debug: Show debug info if True.
     Returns:
       NumPy array (bool, float, or uint8) representing Canny edge map (binary
       image).
     """
-    if debug:
-        start = time.perf_counter()
     if np_img.shape[-1] == 3:
         np_img = filter_rgb_to_grayscale(np_img)
     can = sk_feature.canny(
@@ -360,29 +270,18 @@ def filter_canny(
         can = can.astype(float)
     else:
         can = can.astype("uint8") * 255
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Canny Edges: shape=%s dtype=%s (%.3f s)",
-            can.shape,
-            can.dtype,
-            elapsed,
-        )
     return can
 
 
 # TODO: Optimize it because there are too many false positives
-def get_microtome_artifact(img: np.ndarray, debug: bool = False) -> np.ndarray:
+def get_microtome_artifact(img: np.ndarray) -> np.ndarray:
     """
     Get microtome artifact mask.
     Args:
         img: input image array
-        debug: debug boolean
     Returns:
         mask for microtome artifact
     """
-    if debug:
-        start = time.perf_counter()
     gray = cv.cvtColor(img, cv.COLOR_RGB2GRAY)
     ret2, gray = cv.threshold(gray, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU)
     kernel = np.ones((30, 30), np.uint8)
@@ -390,12 +289,4 @@ def get_microtome_artifact(img: np.ndarray, debug: bool = False) -> np.ndarray:
     closing = 255 - closing
     kernel = np.ones((10, 10), np.uint8)
     microtome_mask = cv.morphologyEx(closing, cv.MORPH_CLOSE, kernel)
-    if debug:
-        elapsed = time.perf_counter() - start
-        logger.debug(
-            "Mask RGB: shape=%s dtype=%s (%.3f s)",
-            microtome_mask.shape,
-            microtome_mask.dtype,
-            elapsed,
-        )
     return np.array(255 - microtome_mask)

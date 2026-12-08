@@ -85,13 +85,17 @@ def pad_image(np_img: np.ndarray, size: int, value: int = 230) -> np.ndarray:
       np_img: Image as NumPy array.
       size: Size to pad image to.
       value: constant value to pad with.
+    Raises:
+      ValueError: if the image is larger than ``size`` in either dimension.
     """
     width = np_img.shape[0]
     height = np_img.shape[1]
     padding_x = size - width
-    assert padding_x >= 0
     padding_y = size - height
-    assert padding_y >= 0
+    if padding_x < 0 or padding_y < 0:
+        raise ValueError(
+            f"Image of shape {np_img.shape[:2]} is larger than size {size}"
+        )
 
     if padding_y == 0 and padding_x == 0:
         return np_img
@@ -196,10 +200,13 @@ def create_mosaic(array: np.ndarray, ncols: int = 10) -> np.ndarray:
         ncols: number of columns for the mosaic
     Returns:
         mosaic image
+    Raises:
+      ValueError: if the number of images is not a multiple of ``ncols``.
     """
     nindex, height, width, channels = array.shape
     nrows = nindex // ncols
-    assert nindex == nrows * ncols
+    if nindex != nrows * ncols:
+        raise ValueError(f"{nindex} images are not divisible into {ncols} columns")
     # want result.shape = (height*nrows, width*ncols, channels)
     result = (
         array.reshape(nrows, ncols, height, width, channels)
