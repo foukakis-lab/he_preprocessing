@@ -18,11 +18,11 @@ dependencies = [
     "Pillow",
     "pandas",
     "shapely",
-    "dotmap",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+yaml = ["PyYAML"]
+dev = ["pytest", "ruff", "mypy", "PyYAML"]
 
 [project.urls]
 Homepage = "https://github.com/tsikup/he_preprocessing"

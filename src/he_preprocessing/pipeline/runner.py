@@ -11,6 +11,7 @@ from typing import Any, TypeVar
 import numpy as np
 from PIL import Image
 
+from he_preprocessing.pipeline.config import FilterConfig
 from he_preprocessing.pipeline.filters import apply_filters_to_image
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,9 @@ class _ImageTask:
     slide: object = field(compare=False, repr=False)
 
 
-def _filter_image(task: _ImageTask, filters2apply: Mapping[str, Any]) -> np.ndarray:
+def _filter_image(
+    task: _ImageTask, filters2apply: FilterConfig | Mapping[str, Any]
+) -> np.ndarray:
     with Image.open(task.path) as image:
         pixels = np.asarray(image.convert("RGB"))
     return apply_filters_to_image(
@@ -85,17 +88,24 @@ def _filter_image(task: _ImageTask, filters2apply: Mapping[str, Any]) -> np.ndar
 
 def filter_images(
     image_paths: Sequence[_Path],
-    filters2apply: Mapping[str, Any],
+    filters2apply: FilterConfig | Mapping[str, Any],
     *,
     roi_paths: Sequence[_Path | None] | None = None,
     slides: Sequence[object] | None = None,
     workers: int = 1,
 ) -> dict[_Path, np.ndarray | BatchError]:
-    """Filter image files and return pixels or errors keyed by the original paths."""
+    """Filter image files and return pixels or errors keyed by the original paths.
+
+    A mapping for ``filters2apply`` is converted once, before any image is read,
+    so missing or unknown keys raise ``ValueError`` for the whole batch.
+    """
     if roi_paths is not None and len(roi_paths) != len(image_paths):
         raise ValueError("roi_paths must match the length of image_paths")
     if slides is not None and len(slides) != len(image_paths):
         raise ValueError("slides must match the length of image_paths")
+
+    if not isinstance(filters2apply, FilterConfig):
+        filters2apply = FilterConfig.from_dict(filters2apply)
 
     tasks = [
         _ImageTask(path, roi_path, slide)

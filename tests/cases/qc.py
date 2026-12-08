@@ -1,5 +1,6 @@
 """Reference cases for he_preprocessing.qc (pens, cell coordinates)."""
 
+import dataclasses
 import json
 
 from reftools import inputs
@@ -27,12 +28,12 @@ def _write_cell(directory, x, y):
 
 
 def _tile_coords(tile_name):
-    return lambda images, name: get_tile_coords(tile_name).toDict()
+    return lambda images, name: dataclasses.asdict(get_tile_coords(tile_name))
 
 
 def _cell_coords(images, name):
     with inputs.tempdir() as d:
-        return get_cell_coords(_write_cell(d, 150.5, 250)).toDict()
+        return dataclasses.asdict(get_cell_coords(_write_cell(d, 150.5, 250)))
 
 
 def _cell_in_tile(x, y):

@@ -1,11 +1,13 @@
+import dataclasses
 import json
 
 import numpy as np
 import pytest
-from dotmap import DotMap
 from pen_upstream import UPSTREAM, boundary_grid, pen_mask
 
 from he_preprocessing.qc.cells import (
+    Point,
+    TileCoords,
     check_cell_in_tile,
     get_cell_coords,
     get_tile_coords,
@@ -94,22 +96,22 @@ def test_pen_percent_blue_ignores_pixel_only_the_old_range_caught():
 
 def test_get_tile_coords_int():
     coords = get_tile_coords(TILE)
-    assert isinstance(coords, DotMap)
-    assert coords.toDict() == {"x": 100, "y": 200, "w": 400, "h": 400}
+    assert isinstance(coords, TileCoords)
+    assert dataclasses.asdict(coords) == {"x": 100, "y": 200, "w": 400, "h": 400}
     assert isinstance(coords.x, int)
 
 
 def test_get_tile_coords_float():
     coords = get_tile_coords("tile_7 (x=10.5, y=20, w=64, h=64.25)")
-    assert coords.toDict() == {"x": 10.5, "y": 20, "w": 64, "h": 64.25}
+    assert dataclasses.asdict(coords) == {"x": 10.5, "y": 20, "w": 64, "h": 64.25}
     assert isinstance(coords.x, float)
     assert isinstance(coords.y, int)
 
 
 def test_get_cell_coords(tmp_path):
     coords = get_cell_coords(_cell(tmp_path, 150.5, 250))
-    assert isinstance(coords, DotMap)
-    assert coords.toDict() == {"x": 150.5, "y": 250}
+    assert isinstance(coords, Point)
+    assert dataclasses.asdict(coords) == {"x": 150.5, "y": 250}
 
 
 @pytest.mark.parametrize(
@@ -126,3 +128,13 @@ def test_get_cell_coords(tmp_path):
 )
 def test_check_cell_in_tile(tmp_path, x, y, expected):
     assert check_cell_in_tile(TILE, _cell(tmp_path, x, y)) is expected
+
+
+def test_get_tile_coords_ignores_extra_keys():
+    coords = get_tile_coords("tile (x=1, y=2, w=3, h=4, d=2.5)")
+    assert dataclasses.asdict(coords) == {"x": 1, "y": 2, "w": 3, "h": 4}
+
+
+def test_get_tile_coords_rejects_missing_keys():
+    with pytest.raises(ValueError, match="missing: h"):
+        get_tile_coords("tile (x=1, y=2, w=3)")

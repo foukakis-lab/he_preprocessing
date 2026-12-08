@@ -2,10 +2,12 @@
 
 from pathlib import Path
 
+import numpy as np
 from reftools import inputs
 from reftools.cases import RefCase
 
 from he_preprocessing.normalization import create_normalizer
+from he_preprocessing.pipeline.config import FilterConfig
 from he_preprocessing.pipeline.filters import (
     apply_filters_to_image,
     apply_image_filters,
@@ -39,19 +41,28 @@ def _config(**changes):
     }
 
 
+def _both(func, **kwargs):
+    """Run with a dict and with a FilterConfig; both must give the same pixels."""
+    config = _config(**kwargs.pop("changes", {}))
+    result = func(filters2apply=config, **kwargs)
+    from_config = func(filters2apply=FilterConfig.from_dict(config), **kwargs)
+    np.testing.assert_array_equal(result, from_config)
+    return result
+
+
 def _apply(images, name, **changes):
-    return apply_image_filters(images[name], filters2apply=_config(**changes))
+    return _both(lambda **kw: apply_image_filters(images[name], **kw), changes=changes)
 
 
 def _apply_wrapper(images, name):
-    return apply_filters_to_image(images[name], filters2apply=_config())
+    return _both(lambda **kw: apply_filters_to_image(images[name], **kw))
 
 
 def _apply_wrapper_with_roi(images, name):
     img = images[name]
     with inputs.tempdir() as directory:
         roi = inputs.write_png(directory, inputs.roi_left_half(img), "roi.png")
-        return apply_filters_to_image(img, roi_f=roi, filters2apply=_config())
+        return _both(lambda **kw: apply_filters_to_image(img, roi_f=roi, **kw))
 
 
 def _wrapper_pixels(expected):
@@ -203,8 +214,10 @@ SYNTHETIC = [
         "apply_image_filters_roi",
         "masks_roi_left_half",
         inputs.HEAVY,
-        lambda i, n: apply_image_filters(
-            i[n], roi_mask=inputs.roi_left_half(i[n]), filters2apply=_config()
+        lambda i, n: _both(
+            lambda **kw: apply_image_filters(
+                i[n], roi_mask=inputs.roi_left_half(i[n]), **kw
+            )
         ),
     ),
 ]

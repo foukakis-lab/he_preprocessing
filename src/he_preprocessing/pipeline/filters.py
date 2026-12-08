@@ -38,6 +38,7 @@ from he_preprocessing.normalization.references import (
     load_dataset_reference,
     load_slide_reference,
 )
+from he_preprocessing.pipeline.config import FilterConfig
 from he_preprocessing.tissue import get_tissue_mask
 
 logger = logging.getLogger(__name__)
@@ -62,15 +63,15 @@ def apply_image_original_filters(np_img: np.ndarray) -> np.ndarray:
 
 
 def _normalize_stains(
-    tile: np.ndarray, config: Mapping[str, Any], slide: object
+    tile: np.ndarray, config: FilterConfig, slide: object
 ) -> np.ndarray:
-    normalizer = config.get("stain_normalizer")
+    normalizer = config.stain_normalizer
     if isinstance(normalizer, (str, PathLike)):
         normalizer = load_normalizer(normalizer)
 
-    references = config.get("stain_norm_reference") or {}
+    references = config.stain_norm_reference or {}
     if normalizer is None:
-        method = config["stain_norm_method"]
+        method = config.stain_norm_method
         dataset_csv = references.get("dataset_level")
         options = (
             load_dataset_reference(dataset_csv, method)
@@ -78,7 +79,7 @@ def _normalize_stains(
             else {}
         )
         normalizer = create_normalizer(
-            method, luminosity=config["stain_norm_luminosity"], **options
+            method, luminosity=config.stain_norm_luminosity, **options
         )
     if not isinstance(normalizer, StainNormalizerBase):
         raise TypeError("stain_normalizer must be a fitted normaliser or a .npz path")
@@ -101,42 +102,51 @@ def _normalize_stains(
 def apply_image_filters(
     np_img: np.ndarray,
     roi_mask: np.ndarray | None = None,
-    filters2apply: Mapping[str, Any] | None = None,
+    filters2apply: FilterConfig | Mapping[str, Any] | None = None,
     slide: object = None,
     debug: bool = False,
 ) -> np.ndarray:
-    """Apply the configured filters and optional ROI mask to an RGB image."""
+    """Apply the configured filters and optional ROI mask to an RGB image.
+
+    ``filters2apply`` is a ``FilterConfig`` or a mapping that is converted with
+    ``FilterConfig.from_dict`` (``ValueError`` for missing or unknown keys).
+    """
     if debug:
         start = time.perf_counter()
 
-    assert filters2apply is not None, "Please specify the dictionary `filters2apply`"
+    assert filters2apply is not None, "Please specify `filters2apply`"
+    config = (
+        filters2apply
+        if isinstance(filters2apply, FilterConfig)
+        else FilterConfig.from_dict(filters2apply)
+    )
 
     rgb = np_img
     masks = []
 
-    if filters2apply["green"]:
+    if config.green:
         masks.append(filter_green_channel(rgb, debug=debug))
-    if filters2apply["grays"]:
+    if config.grays:
         masks.append(filter_grays(rgb, debug=debug))
-    if filters2apply["redPen"]:
+    if config.redPen:
         masks.append(closing(filter_red_pen(rgb, debug=debug), mode="ignore"))
-    if filters2apply["greenPen"]:
+    if config.greenPen:
         masks.append(closing(filter_green_pen(rgb, debug=debug), mode="ignore"))
-    if filters2apply["bluePen"]:
+    if config.bluePen:
         masks.append(closing(filter_blue_pen(rgb, debug=debug), mode="ignore"))
-    if filters2apply["remove_microtome_artifacts"]:
+    if config.remove_microtome_artifacts:
         masks.append(get_microtome_artifact(rgb, debug=debug))
 
-    if filters2apply["stain_norm"]:
-        rgb = _normalize_stains(rgb.astype(np.uint8), filters2apply, slide)
-        if filters2apply["stain_norm_mask"]:
+    if config.stain_norm:
+        rgb = _normalize_stains(rgb.astype(np.uint8), config, slide)
+        if config.stain_norm_mask:
             rgb = mask_rgb(
                 rgb,
                 get_tissue_mask(rgb),
-                background=filters2apply["constant_pad_value"],
+                background=config.constant_pad_value,
             )
 
-    if filters2apply["remove_small_objects"] and not masks:
+    if config.remove_small_objects and not masks:
         masks.append(
             filter_threshold(
                 filter_invert(filter_rgb_to_grayscale(rgb, debug=debug)),
@@ -147,9 +157,9 @@ def apply_image_filters(
 
     if masks:
         all_masks = reduce(lambda x, y: x & y, masks)
-        rgb = mask_rgb(rgb, all_masks, background=filters2apply["mask_background"])
+        rgb = mask_rgb(rgb, all_masks, background=config.mask_background)
 
-    if filters2apply["remove_small_objects"]:
+    if config.remove_small_objects:
         mask_remove_small = filter_remove_small_objects(
             all_masks, min_size=500, output_type="bool", debug=debug
         )
@@ -157,14 +167,12 @@ def apply_image_filters(
     else:
         img = rgb
 
-    if roi_mask is not None and filters2apply["apply_mask"]:
-        img = mask_rgb(
-            img, uint8_to_bool(roi_mask), background=filters2apply["mask_background"]
-        )
+    if roi_mask is not None and config.apply_mask:
+        img = mask_rgb(img, uint8_to_bool(roi_mask), background=config.mask_background)
 
-    tile_size = filters2apply["tileSize"]
+    tile_size = config.tileSize
     if tile_size is not None and (img.shape[0] < tile_size or img.shape[1] < tile_size):
-        img = pad_image(img, tile_size, filters2apply["constant_pad_value"])
+        img = pad_image(img, tile_size, config.constant_pad_value)
 
     if debug:
         logger.debug("Image filtering: %.3f s", time.perf_counter() - start)
@@ -175,7 +183,7 @@ def apply_filters_to_image(
     np_img: np.ndarray | Image.Image,
     roi_f: str | PathLike[str] | None = None,
     slide: object = None,
-    filters2apply: Mapping[str, Any] | None = None,
+    filters2apply: FilterConfig | Mapping[str, Any] | None = None,
     debug: bool = False,
 ) -> np.ndarray:
     """Filter an RGB image with an optional ROI mask loaded from a file."""

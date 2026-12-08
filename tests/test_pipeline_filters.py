@@ -25,7 +25,13 @@ def _config(**changes):
         "bluePen": False,
         "remove_microtome_artifacts": False,
         "stain_norm": False,
+        "stain_norm_mask": False,
+        "stain_norm_luminosity": True,
+        "stain_norm_method": "macenko",
         "remove_small_objects": False,
+        "apply_mask": False,
+        "mask_background": 0,
+        "constant_pad_value": 0,
         "tileSize": None,
         **changes,
     }
