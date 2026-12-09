@@ -391,7 +391,6 @@ def filter_hsv_to_h(
       hsv: HSV image as a NumPy array.
       flatten: Control whether hue channel is flattened.
       output_type: Type of array to return (float or int).
-      display_np_info: If True, display NumPy array info and filter time.
     Returns:
       Hue values (float or int) as a 1-dimensional NumPy array.
     """

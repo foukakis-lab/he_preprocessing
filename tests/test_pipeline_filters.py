@@ -1,4 +1,4 @@
-"""Unit tests for the image filter recipes and their legacy entry points."""
+"""Unit tests for the image filter recipes."""
 
 from unittest.mock import Mock
 
@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from he_preprocessing.filter import filter as legacy
 from he_preprocessing.normalization import MacenkoNormalizer, ReinhardNormalizer
 from he_preprocessing.pipeline.filters import (
     apply_filters_to_image,
@@ -77,11 +76,6 @@ def test_filter_recipe_pads_to_tile_size_with_configured_value():
     np.testing.assert_array_equal(result, expected)
 
 
-def test_legacy_filter_shims():
-    assert legacy.apply_image_filters is apply_image_filters
-    assert legacy.apply_image_original_filters is apply_image_original_filters
-
-
 def test_filter_wrapper_loads_roi_and_accepts_pil_image(tmp_path):
     tile = _gray_and_pink_tile()
     roi = np.zeros(tile.shape[:2], dtype=np.uint8)
@@ -98,16 +92,6 @@ def test_filter_wrapper_loads_roi_and_accepts_pil_image(tmp_path):
     expected = tile.copy()
     expected[:, 24:] = 173
     np.testing.assert_array_equal(result, expected)
-
-
-def test_legacy_filter_wrapper_keeps_no_save_tuple():
-    tile = _gray_and_pink_tile()
-    result, info = legacy.apply_filters_to_image(
-        tile, filters2apply=_config(), save=False
-    )
-
-    np.testing.assert_array_equal(result, tile)
-    assert info == {}
 
 
 def test_stain_normalization_without_reference_requires_fit() -> None:

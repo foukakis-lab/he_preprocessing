@@ -61,6 +61,15 @@ def test_import_package():
     assert he_preprocessing is not None
 
 
+@pytest.mark.parametrize("name", [f"{PACKAGE}.filter", f"{PACKAGE}.utils.image"])
+def test_removed_legacy_module_has_no_import_spec(name: str) -> None:
+    parent = name.rsplit(".", 1)[0]
+    assert (
+        importlib.util.find_spec(parent) is None
+        or importlib.util.find_spec(name) is None
+    )
+
+
 @pytest.mark.parametrize("name", [m[0] for m in new_modules()])
 def test_new_module_imports(name):
     importlib.import_module(name)
