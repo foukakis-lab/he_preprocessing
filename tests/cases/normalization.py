@@ -183,14 +183,59 @@ def _vahadane_fixed_matrices(images, name):
         }
 
 
-# S55 will register the trainDL-dependent stain estimates and the direct
-# hematoxylin and target variants, including old ok and nondeterministic keys.
 SYNTHETIC += [
     RefCase(
         "vahadane_normalizer",
         "fixed_matrices",
         inputs.NORM,
         _vahadane_fixed_matrices,
+    ),
+]
+
+
+def _vahadane_direct(images, name, what):
+    normalizer = vahadane.VahadaneNormalizer()
+    normalizer.fit(images["he_01"])
+    if what == "hematoxylin":
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return normalizer.hematoxylin(images[name])
+    return {"target_stains": normalizer.target_stains()}
+
+
+# The dictionary is learned by the new seeded code (S55); the white-ish inputs
+# were excluded at capture and are covered by the guard and S47 unit tests.
+_VAH = "he_preprocessing.normalization.stainNorm_Vahadane."
+_VAH_WHITE = {
+    image: "excluded at capture (spams crash); covered by the S47/S55 unit tests"
+    for image in ("white", "near_white", "no_tissue")
+}
+SYNTHETIC += [
+    RefCase(
+        _VAH + "get_stain_matrix",
+        "default",
+        inputs.ALL,
+        lambda i, n: vahadane.get_stain_matrix(i[n]),
+        no_reference=_VAH_WHITE,
+    ),
+    RefCase(
+        _VAH + "get_stain_matrix",
+        "thr0.9_lamda0.05",
+        inputs.ALL,
+        lambda i, n: vahadane.get_stain_matrix(i[n], threshold=0.9, lamda=0.05),
+        no_reference=_VAH_WHITE,
+    ),
+    RefCase(
+        "vahadane_normalizer",
+        "hematoxylin",
+        inputs.NORM,
+        lambda i, n: _vahadane_direct(i, n, "hematoxylin"),
+        no_reference=inputs.restrict(_VAH_WHITE, inputs.NORM),
+    ),
+    RefCase(
+        "vahadane_normalizer",
+        "target",
+        ("he_01",),
+        lambda i, n: _vahadane_direct(i, n, "target"),
     ),
 ]
 
@@ -252,9 +297,11 @@ _SLIDE_ID = "slide_1"
 
 
 def _write_normalizer_csv(directory, method, level):
-    if method == "macenko":
-        row = {f"he_matrix_{i}": v for i, v in enumerate(_RUIFROK_HE.ravel())}
-        row.update({"saturation_vector_0": 1.2, "saturation_vector_1": 0.8})
+    if method in ("macenko", "vahadane"):
+        prefix = "he_matrix" if method == "macenko" else "stain_matrix"
+        row = {f"{prefix}_{i}": v for i, v in enumerate(_RUIFROK_HE.ravel())}
+        if method == "macenko":
+            row.update({"saturation_vector_0": 1.2, "saturation_vector_1": 0.8})
     else:
         row = {f"mean_{i}": v for i, v in enumerate(_REINHARD_MEANS)}
         row.update({f"std_{i}": v for i, v in enumerate(_REINHARD_STDS)})
@@ -310,6 +357,26 @@ SYNTHETIC += [
         "slide_csv",
         inputs.NORM,
         lambda i, n: _stain_normalizer(i, n, "macenko", slide=True),
+    ),
+    RefCase(
+        "norm_vahadane",
+        "default",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "vahadane"),
+        no_reference=inputs.restrict(_VAH_WHITE, inputs.NORM),
+    ),
+    RefCase(
+        "norm_vahadane",
+        "no_luminosity",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "vahadane", luminosity=False),
+        no_reference=inputs.restrict(_VAH_WHITE, inputs.NORM),
+    ),
+    RefCase(
+        "norm_vahadane",
+        "slide_csv",
+        inputs.NORM,
+        lambda i, n: _stain_normalizer(i, n, "vahadane", slide=True),
     ),
     RefCase(
         "norm_reinhard",

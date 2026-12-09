@@ -1,62 +1,101 @@
 import logging
 import sys
-from types import ModuleType
 
 import numpy as np
 import pytest
 
 from he_preprocessing.normalization import utils, vahadane
 
+RUIFROK_HE = utils.normalize_rows(np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]]))
+
+
+def _two_stain_tile() -> np.ndarray:
+    """A 40x40 tile: pure H, pure E and mixed pixels over a white background."""
+    rng = np.random.default_rng(1)
+    concentrations = np.zeros((40, 40, 2))
+    concentrations[:, :10, 0] = rng.uniform(0.4, 1.2, (40, 10))  # H only
+    concentrations[:, 12:22, 1] = rng.uniform(0.4, 1.2, (40, 10))  # E only
+    concentrations[:, 24:34] = rng.uniform(0.3, 1.0, (40, 10, 2))  # mixed
+    return (255 * np.exp(-concentrations @ RUIFROK_HE)).astype(np.uint8)
+
+
+def _angle(a: np.ndarray, b: np.ndarray) -> float:
+    return float(np.degrees(np.arccos(np.clip(np.sum(a * b), -1, 1))))
+
 
 @pytest.mark.parametrize(
     ("intensity", "threshold"), [(255, 0.8), (250, 0.9), (245, 0.8)]
 )
 def test_vahadane_rejects_tiles_without_nonwhite_pixels(
-    monkeypatch: pytest.MonkeyPatch, intensity: int, threshold: float
+    intensity: int, threshold: float
 ) -> None:
-    monkeypatch.setitem(sys.modules, "spams", None)
     image = np.full((2, 2, 3), intensity, dtype=np.uint8)
 
     with pytest.raises(ValueError, match="needs at least one non-white pixel"):
         vahadane.get_stain_matrix(image, threshold=threshold)
 
 
-def test_vahadane_reports_missing_spams(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_vahadane_does_not_need_spams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "spams", None)
-    image = np.zeros((2, 2, 3), dtype=np.uint8)
-
-    with pytest.raises(
-        ImportError, match="spams is not installed; it is replaced in step S55"
-    ):
-        vahadane.get_stain_matrix(image)
+    stains = vahadane.get_stain_matrix(_two_stain_tile())
+    assert stains.shape == (2, 3)
 
 
-def test_vahadane_trains_on_nonwhite_pixels(monkeypatch: pytest.MonkeyPatch) -> None:
-    image = np.array([[[255, 255, 255], [0, 64, 128], [32, 96, 128]]], dtype=np.uint8)
-    image.setflags(write=False)
-    dictionary = np.array([[0, 3], [2, 0], [0, 4]], dtype=float)
+def test_vahadane_recovers_known_stains_hematoxylin_first() -> None:
+    stains = vahadane.get_stain_matrix(_two_stain_tile())
 
-    def train_dl(pixels: np.ndarray, **kwargs: object) -> np.ndarray:
-        np.testing.assert_array_equal(pixels, utils.RGB_to_OD(image[0, 1:]).T)
-        assert kwargs == {
-            "K": 2,
-            "lambda1": 0.05,
-            "mode": 2,
-            "modeD": 0,
-            "posAlpha": True,
-            "posD": True,
-            "verbose": False,
-            "numThreads": 3,
-        }
-        return dictionary
+    # within 3 degrees of the stains the tile was built from (measured: 1.8; the
+    # L1 penalty and uint8 rounding shift the atoms slightly)
+    assert _angle(stains[0], RUIFROK_HE[0]) < 3.0
+    assert _angle(stains[1], RUIFROK_HE[1]) < 3.0
+    assert stains[0, 0] > stains[1, 0]
+    assert np.all(stains >= 0)
+    np.testing.assert_allclose(np.linalg.norm(stains, axis=1), 1.0)
 
-    spams = ModuleType("spams")
-    monkeypatch.setattr(spams, "trainDL", train_dl, raising=False)
-    monkeypatch.setitem(sys.modules, "spams", spams)
 
-    stains = vahadane.get_stain_matrix(I=image, threshold=0.9, lamda=0.05, numThreads=3)
+def test_vahadane_recovers_stains_with_other_parameters() -> None:
+    stains = vahadane.get_stain_matrix(
+        _two_stain_tile(), threshold=0.9, lamda=0.05, numThreads=4
+    )
 
-    np.testing.assert_allclose(stains, [[0.6, 0, 0.8], [0, 1, 0]])
+    assert _angle(stains[0], RUIFROK_HE[0]) < 3.0
+    assert _angle(stains[1], RUIFROK_HE[1]) < 3.0
+
+
+def test_vahadane_is_deterministic_and_ignores_threads() -> None:
+    image = _two_stain_tile()
+    first = vahadane.get_stain_matrix(image)
+
+    np.testing.assert_array_equal(vahadane.get_stain_matrix(image), first)
+    np.testing.assert_array_equal(vahadane.get_stain_matrix(image, numThreads=8), first)
+
+
+def test_vahadane_subsamples_large_tiles_deterministically(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(vahadane, "MAX_TRAIN_PIXELS", 500)
+    image = _two_stain_tile()
+    first = vahadane.get_stain_matrix(image)
+
+    np.testing.assert_array_equal(vahadane.get_stain_matrix(image), first)
+    assert _angle(first[0], RUIFROK_HE[0]) < 2.0
+    assert _angle(first[1], RUIFROK_HE[1]) < 2.0
+
+
+def test_vahadane_single_colour_tile_gives_finite_unit_rows() -> None:
+    stains = vahadane.get_stain_matrix(np.zeros((8, 8, 3), dtype=np.uint8))
+
+    assert np.all(np.isfinite(stains))
+    np.testing.assert_allclose(np.linalg.norm(stains, axis=1), 1.0)
+
+
+def test_vahadane_one_nonwhite_pixel() -> None:
+    image = np.full((4, 4, 3), 255, dtype=np.uint8)
+    image[1, 1] = (120, 60, 140)
+    stains = vahadane.get_stain_matrix(image)
+
+    assert np.all(np.isfinite(stains))
+    np.testing.assert_allclose(np.linalg.norm(stains, axis=1), 1.0)
 
 
 @pytest.mark.parametrize(
