@@ -14,6 +14,21 @@ or later.
 | `he_preprocessing.qc` | Cell coordinates and pen artifact quality checks |
 | `he_preprocessing.pipeline` | Filter configuration, image recipes and batch processing |
 
+## Installation
+
+Requires Python 3.11 or later. From a repository checkout, install the package
+with:
+
+```sh
+python -m pip install .
+```
+
+To load filter settings from YAML files, install the optional `yaml` extra:
+
+```sh
+python -m pip install '.[yaml]'
+```
+
 ## Stain normalization
 
 Create a Macenko, Reinhard or Vahadane normalizer with `create_normalizer`.
