@@ -23,8 +23,7 @@ and in NOT_COMPARED, a dir in NOT_COMPARED of two modules, or a reason of
 another kind.
 
 Coverage is per (dir, variant): every variant in the synthetic report must
-be in a table or under a NOT_COMPARED dir. Until S60 the coverage test only
-lists the pending ones; S60 sets ``COVERAGE_ENFORCED = True`` below.
+be in a table or under a NOT_COMPARED dir.
 """
 
 from __future__ import annotations
@@ -35,7 +34,7 @@ from types import ModuleType
 
 from reftools.cases import RefCase
 
-COVERAGE_ENFORCED = False  # S60 flips this to True
+COVERAGE_ENFORCED = True
 REASON_KINDS = ("dropped by owner", "infrastructure", "display-only")
 TABLE_NAMES = ("SYNTHETIC", "SLIDE", "NOT_COMPARED")
 
