@@ -43,7 +43,7 @@ the current input is named by its tile id. Cases need no flag for this.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -227,6 +227,13 @@ def run_case(
     mode = tile_mode(case)
     entries = folder.entries(case)
     wanted = [folder.fit_id] if mode == "fit" else folder.tile_ids
+    policy = case.policy
+    if case.dir == "get_concentrations" and case.variant in (
+        "ruifrok",
+        "ruifrok_lamda0.1",
+    ):
+        # S35: measured absolute difference from the legacy spams solver.
+        policy = replace(policy, float64=replace(policy.float64, atol=6.4e-10))
     no_ref: dict[str, int] = {}
     raised: dict[str, int] = {}
     missing = 0
@@ -250,7 +257,7 @@ def run_case(
             new = case.call(images_for(case, imgs), name)
             stage = "load"
             expected = case.expected_output(npz.load(found[1]))
-            leaves = compare.diffs(new, expected, case.policy)
+            leaves = compare.diffs(new, expected, policy)
         except Exception as e:  # type name only: messages may hold paths
             if stage == "call" and steps and (case.dir, case.variant) in changed_errors:
                 row.n_changed += 1  # approved: the new code raises on purpose

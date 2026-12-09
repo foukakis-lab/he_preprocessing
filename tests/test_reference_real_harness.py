@@ -79,6 +79,41 @@ def test_every_tile_pass_and_failing_ids(tmp_path: Path) -> None:
     assert (row.n_pass, row.failing, row.max_abs) == (2, ["t0003"], 1.0)
 
 
+@pytest.mark.parametrize(
+    ("directory", "variant", "max_accepted"),
+    [
+        ("get_concentrations", "ruifrok", True),
+        ("get_concentrations", "ruifrok_lamda0.1", True),
+        ("get_concentrations", "other", False),
+        (DIR, "ruifrok", False),
+    ],
+)
+def test_s35_tolerance_is_scoped_to_two_real_rows(
+    tmp_path: Path, directory: str, variant: str, max_accepted: bool
+) -> None:
+    tiles = tmp_path / "tiles"
+    tiles.mkdir()
+    Image.fromarray(tile_array(0)).save(tiles / "t0001.png")
+    batch = tmp_path / "outputs" / "batch_001"
+    key = f"{directory}/t0001__{variant}"
+    npz.save(np.zeros((16, 2)), batch / f"{key}.npz")
+    (batch / "report.json").write_text(
+        json.dumps({"meta": {}, "results": {key: {"case": directory, "status": "ok"}}})
+    )
+    folder = real.Folder(tmp_path)
+    ref_case = RefCase(
+        directory, variant, inputs.HEAVY, lambda im, n: np.full((16, 2), 6.4e-10)
+    )
+
+    row = real.run_case(ref_case, folder)
+    assert row.ok is max_accepted
+    assert row.max_abs == 6.4e-10
+    larger = replace(ref_case, call=lambda im, n: np.full((16, 2), 6.5e-10))
+    row = real.run_case(larger, folder)
+    assert row.failing == ["t0001"]
+    assert row.max_abs == 6.5e-10
+
+
 def test_compares_projected_capture_records(tmp_path: Path) -> None:
     root = build(tmp_path, off=("t0003",))
     for path in (root / "outputs").glob("batch_*/*/*__default.npz"):
