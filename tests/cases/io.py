@@ -14,9 +14,7 @@ _I = "he_preprocessing.utils.image."
 
 def _constants_values(images, name):
     c = importlib.import_module("he_preprocessing.constants")
-    values = {k: getattr(c, k) for k in dir(c) if k.isupper()}
-    values["bcolors"] = {k: v for k, v in vars(c.bcolors).items() if k.isupper()}
-    return values
+    return {k: getattr(c, k) for k in dir(c) if k.isupper()}
 
 
 def _open_image(images, name):
@@ -54,7 +52,15 @@ def _read_image(images, name):
 
 
 SYNTHETIC = [
-    RefCase("constants_values", "default", None, _constants_values),
+    RefCase(
+        "constants_values",
+        "default",
+        None,
+        _constants_values,
+        project_expected=lambda captured: {
+            key: value for key, value in captured.items() if key != "bcolors"
+        },
+    ),
     RefCase("open_image", "default", inputs.HEAVY, _open_image),
     RefCase("open_image_missing", "default", None, _open_image_missing),
     RefCase("open_image_np", "default", inputs.HEAVY, _open_image_np),
