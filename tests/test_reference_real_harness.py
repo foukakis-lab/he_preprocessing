@@ -378,7 +378,10 @@ def test_load_changed_errors(tmp_path: Path) -> None:
     reg = write_registry(tmp_path / "r.py")
     # d.c: error first, later ok -> latest wins; d.e is an add -> ignored
     assert real.load_changed_errors(reg) == {("d.a", "v")}
-    assert real.load_changed_errors() == set()  # committed registry: none yet
+    # committed registry: only S51's unfitted transform (now raises RuntimeError)
+    assert real.load_changed_errors() == {
+        ("he_preprocessing.filter.filter.apply_image_filters", "stain_norm_unfitted")
+    }
 
 
 def test_load_changed_on_small_registry(tmp_path: Path) -> None:
