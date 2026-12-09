@@ -158,11 +158,12 @@ class VahadaneNormalizer(StainNormalizerBase):
         else:
             stain_matrix_source = get_stain_matrix(image)
         source_concentrations = ut.get_concentrations(image, stain_matrix_source)
+        stain_matrix_target = cast(np.ndarray, self.stain_matrix_target)
         return (
             255
             * np.exp(
                 -1
-                * np.dot(source_concentrations, self.stain_matrix_target).reshape(
+                * np.dot(source_concentrations, stain_matrix_target).reshape(
                     image.shape
                 )
             )

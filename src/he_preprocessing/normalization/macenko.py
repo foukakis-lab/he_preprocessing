@@ -149,11 +149,12 @@ class MacenkoNormalizer(StainNormalizerBase):
                 concentrations = cast(np.ndarray, self.target_concentrations)
                 maxC_target = np.percentile(concentrations, 99, axis=0).reshape((1, 2))
             source_concentrations *= maxC_target / maxC_source
+            stain_matrix_target = cast(np.ndarray, self.stain_matrix_target)
             return (
                 255
                 * np.exp(
                     -1
-                    * np.dot(source_concentrations, self.stain_matrix_target).reshape(
+                    * np.dot(source_concentrations, stain_matrix_target).reshape(
                         image.shape
                     )
                 )
