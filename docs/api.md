@@ -19,7 +19,7 @@ for full argument details.
 
 ```python
 from he_preprocessing.color import rgb2hed, rgb2hsv, rgb2od
-from he_preprocessing.masks import filter_red_pen, get_microtome_artifact, mask_rgb
+from he_preprocessing.masks import filter_red_pen, mask_rgb
 
 hed = rgb2hed(rgb_tile)
 pen_mask = filter_red_pen(rgb_tile)

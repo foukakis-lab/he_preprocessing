@@ -26,7 +26,6 @@ from he_preprocessing.masks.morphology import (
     filter_remove_small_holes,
     filter_remove_small_objects,
     filter_threshold,
-    get_microtome_artifact,
 )
 from he_preprocessing.masks.pens import (
     filter_blue_pen,
@@ -51,7 +50,6 @@ __all__ = [
     "filter_remove_small_holes",
     "filter_remove_small_objects",
     "filter_threshold",
-    "get_microtome_artifact",
     "mask_gray",
     "mask_percent",
     "mask_rgb",

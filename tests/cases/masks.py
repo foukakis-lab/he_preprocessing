@@ -291,10 +291,4 @@ SYNTHETIC = [
             images[name], compactness=20, n_segments=100
         ),
     ),
-    RefCase(
-        _F + "get_microtome_artifact",
-        "default",
-        inputs.ALL,
-        lambda images, name: masks.get_microtome_artifact(images[name]),
-    ),
 ]

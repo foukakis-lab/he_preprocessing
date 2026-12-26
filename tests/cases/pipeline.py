@@ -26,7 +26,6 @@ def _config(**changes):
         "redPen": True,
         "greenPen": True,
         "bluePen": True,
-        "remove_microtome_artifacts": True,
         "stain_norm": False,
         "stain_norm_mask": False,
         "stain_norm_luminosity": True,
@@ -97,7 +96,6 @@ def _without_masks(images, name, *, remove_small_objects):
         redPen=False,
         greenPen=False,
         bluePen=False,
-        remove_microtome_artifacts=False,
         remove_small_objects=remove_small_objects,
     )
 
@@ -158,7 +156,6 @@ SYNTHETIC = [
             i,
             n,
             green=False,
-            remove_microtome_artifacts=False,
             remove_small_objects=False,
         ),
     ),

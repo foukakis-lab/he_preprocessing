@@ -2,8 +2,8 @@
 
 ## Configure a filter recipe
 
-`FilterConfig` is a frozen dataclass. Build it directly or validate a mapping
-with `from_dict`. Fifteen filter keys are required. The fitted normalizer and
+`FilterConfig` is a frozen dataclass. Build it directly with named arguments or
+validate a mapping with `from_dict`. Fourteen filter keys are required. The fitted normalizer and
 reference paths are optional.
 
 ```python
@@ -16,7 +16,6 @@ settings = {
     "redPen": False,
     "greenPen": False,
     "bluePen": False,
-    "remove_microtome_artifacts": False,
     "stain_norm": False,
     "stain_norm_mask": False,
     "stain_norm_luminosity": True,
@@ -34,6 +33,9 @@ filtered = apply_image_filters(rgb_tile, filters2apply=config)
 Missing or unknown mapping keys raise `ValueError`. With the optional `yaml`
 dependency installed, `FilterConfig.from_yaml(path)` loads the same settings
 from a YAML file.
+
+Old settings may still contain `remove_microtome_artifacts`: a false value is
+ignored, and a true value raises `ValueError` because the filter was removed.
 
 `apply_image_filters` accepts an RGB NumPy array and an optional ROI mask.
 `apply_filters_to_image` also accepts a PIL image or array and can load an ROI

@@ -3,7 +3,6 @@
 import logging
 import math
 
-import cv2 as cv
 import numpy as np
 import skimage.color as sk_color
 import skimage.feature as sk_feature
@@ -304,34 +303,3 @@ def filter_canny(
     else:
         can = can.astype("uint8") * 255
     return can
-
-
-# TODO: Optimize it because there are too many false positives
-def get_microtome_artifact(img: np.ndarray) -> np.ndarray:
-    """
-    Mask large dark areas, as a filter for microtome artifacts.
-
-    The image is converted to grayscale and split into bright and dark with the Otsu
-    threshold. Morphological closing with a 30x30 square turns dark areas that are too
-    narrow to hold such a square into bright ones. At the image border, about 15 pixels
-    of width are enough to stay dark. A 10x10 closing of the dark areas then fills small
-    gaps in them.
-
-    The result is 0 on the large dark areas, which on a slide image are normally the
-    tissue. It is 255 on the bright background and also on thin dark structures such
-    as narrow lines. So it does not single out thin artifacts: used as a keep mask,
-    it keeps them and removes large tissue areas.
-
-    Args:
-      img: RGB uint8 image of shape (H, W, 3).
-    Returns:
-      uint8 mask of shape (H, W) with values 0 and 255, as described above.
-    """
-    gray = cv.cvtColor(img, cv.COLOR_RGB2GRAY)
-    ret2, gray = cv.threshold(gray, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU)
-    kernel = np.ones((30, 30), np.uint8)
-    closing = cv.morphologyEx(gray, cv.MORPH_CLOSE, kernel)
-    closing = 255 - closing
-    kernel = np.ones((10, 10), np.uint8)
-    microtome_mask = cv.morphologyEx(closing, cv.MORPH_CLOSE, kernel)
-    return np.array(255 - microtome_mask)
