@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from he_preprocessing.normalization import MacenkoNormalizer, ReinhardNormalizer
 from he_preprocessing.pipeline.filters import (
@@ -250,3 +250,48 @@ def test_filter_images_rejects_invalid_batches_before_processing(
         filter_images(paths, _config(), **metadata)
 
     filter_image.assert_not_called()
+
+
+@pytest.mark.parametrize("apply_mask", [False, True])
+@pytest.mark.parametrize(
+    ("content", "error"),
+    [(None, FileNotFoundError), (b"not an image", UnidentifiedImageError)],
+)
+def test_unreadable_roi_file_raises_and_names_the_file(
+    tmp_path, content, error, apply_mask
+):
+    tile_path = tmp_path / "tile.png"
+    Image.fromarray(_gray_and_pink_tile()).save(tile_path)
+    roi_path = tmp_path / "bad_roi.png"
+    if content is not None:
+        roi_path.write_bytes(content)
+    config = _config(apply_mask=apply_mask)
+
+    with pytest.raises(error, match=r"bad_roi\.png"):
+        apply_filters_to_image(
+            _gray_and_pink_tile(), roi_f=roi_path, filters2apply=config
+        )
+
+    result = filter_images([tile_path], config, roi_paths=[roi_path])[tile_path]
+    assert isinstance(result, BatchError)
+    assert result.type == error.__name__
+    assert "bad_roi.png" in result.message
+
+
+@pytest.mark.parametrize("size", [30, 2000])
+@pytest.mark.parametrize("suffix", ["bmp", "png"])
+@pytest.mark.parametrize("apply_mask", [True, False])
+def test_damaged_roi_file_raises_an_error_that_names_it(
+    tmp_path, size, suffix, apply_mask
+):
+    path = tmp_path / f"roi.{suffix}"
+    noise = np.random.default_rng(0).integers(0, 256, (64, 64), dtype=np.uint8)
+    Image.fromarray(noise).save(path)
+    path.write_bytes(path.read_bytes()[:size])
+
+    with pytest.raises(OSError, match=f"roi.{suffix}"):
+        apply_filters_to_image(
+            _gray_and_pink_tile(),
+            roi_f=path,
+            filters2apply=_config(apply_mask=apply_mask),
+        )

@@ -8,7 +8,7 @@ or later.
 | `he_preprocessing.color` | Color-space conversions, contrast and equalization |
 | `he_preprocessing.masks` | Color and pen masks, mask composition and morphology |
 | `he_preprocessing.tissue` | Tissue masks, tissue coverage and blur checks |
-| `he_preprocessing.io` | Image loading and saving, PIL and NumPy conversion |
+| `he_preprocessing.io` | Image reading |
 | `he_preprocessing.imageops` | Resizing, padding, tiling and mosaics |
 | `he_preprocessing.normalization` | Stain normalization and fitted checkpoints |
 | `he_preprocessing.qc` | Cell coordinates and pen artifact quality checks |

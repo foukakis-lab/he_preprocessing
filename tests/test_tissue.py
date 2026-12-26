@@ -1,12 +1,7 @@
-import warnings
-
 import numpy as np
 import pytest
-import skimage.filters
-from reftools.inputs import load_images
 
 from he_preprocessing import tissue
-from he_preprocessing.color import rgb2gray
 from he_preprocessing.imageops import pad_image
 
 
@@ -26,8 +21,6 @@ SMALL = [(16, 16), (20, 30), (30, 20)]
 GUARDED = {
     "rgb2gray_2": tissue.rgb2gray_2,
     "get_tissue_mask_od": lambda t: tissue.get_tissue_mask(t, method="od"),
-    "tissue_percent_2": tissue.tissue_percent_2,
-    "normalize_per_tissue_area": lambda t: tissue.normalize_per_tissue_area(t, 1.0),
     "is_blurry_normalize": lambda t: tissue.is_blurry(t, 100, normalize=True),
     "is_blurry_masked": lambda t: tissue.is_blurry(
         t, 100, normalize=False, masked=True
@@ -165,73 +158,8 @@ def test_get_tissue_mask_bad_method(method):
         tissue.get_tissue_mask(_tile(30, 30), method=method)
 
 
-def test_normalize_per_tissue_area_no_tissue_is_inf():
+def test_is_blurry_normalize_without_tissue_is_not_blurry():
     white = _readonly(np.full((30, 30, 3), 255, np.uint8))
-    assert tissue.normalize_per_tissue_area(white, 5.0) == np.inf
-
-
-@pytest.mark.parametrize(
-    "func",
-    [
-        tissue.otsu_threshold,
-        tissue.tissue_percent_otsu,
-        tissue.background_percent_otsu,
-    ],
-)
-def test_otsu_functions_leave_readonly_input_unchanged(func):
-    tile = _tile(64, 64, seed=4)
-    before = tile.copy()
-    func(tile)
-    assert np.array_equal(tile, before)
-
-
-@pytest.mark.parametrize(("pixel", "threshold"), [(0, None), (255, np.uint8(255))])
-def test_tissue_and_background_percent_otsu_include_threshold(pixel, threshold):
-    tile = np.full((16, 16, 3), pixel, dtype=np.uint8)
-    tissue_fraction = tissue.tissue_percent_otsu(tile, threshold)
-    background_fraction = tissue.background_percent_otsu(tile, threshold)
-
-    assert tissue_fraction == 1.0
-    assert background_fraction == 0.0
-    assert tissue_fraction + background_fraction == 1.0
-
-
-def test_tissue_percent_otsu_rejects_float_threshold():
-    tile = _tile(16, 16, seed=5)
-    with pytest.raises(TypeError):
-        tissue.tissue_percent_otsu(tile, threshold=200.0)
-
-
-# --- otsu_threshold (S25b) ---------------------------------------------------
-
-
-def _two_level_tile(low, high):
-    tile = np.full((40, 40, 3), low, dtype=np.uint8)
-    tile[:, 20:] = high
-    return _readonly(tile)
-
-
-def test_otsu_threshold_empty_top_bins_matches_skimage():
-    tile = _two_level_tile(60, 150)  # bins above 150 are empty
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        got = tissue.otsu_threshold(tile)
-    assert got == skimage.filters.threshold_otsu(rgb2gray(tile))
-
-
-def test_otsu_threshold_emits_no_warning():
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        tissue.otsu_threshold(_two_level_tile(60, 150))
-    assert not caught
-
-
-@pytest.mark.parametrize("name", sorted(set(load_images()) - {"white", "black"}))
-def test_otsu_threshold_matches_skimage_on_synthetic_inputs(name):
-    img = load_images()[name]
-    assert tissue.otsu_threshold(img) == skimage.filters.threshold_otsu(rgb2gray(img))
-
-
-def test_otsu_threshold_constant_white_is_zero():
-    # Documented, out of scope: skimage returns 255 for a constant image.
-    assert tissue.otsu_threshold(np.full((20, 20, 3), 255, dtype=np.uint8)) == 0
+    blurry, _, _, variance, _ = tissue.is_blurry(white, 100, verbose=1)
+    assert variance == np.inf
+    assert not blurry

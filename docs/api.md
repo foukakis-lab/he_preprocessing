@@ -8,8 +8,8 @@ for full argument details.
 | --- | --- |
 | `he_preprocessing.color` | RGB, HSV, HED, HSD, grayscale and optical-density conversions; contrast and equalization filters |
 | `he_preprocessing.masks` | Color and pen masks, morphology, thresholds, mask composition and conversion |
-| `he_preprocessing.tissue` | Tissue masks and percentages, tile acceptance, blur checks and Otsu helpers |
-| `he_preprocessing.io` | Image reading, PIL/NumPy conversion, image saving and thumbnails |
+| `he_preprocessing.tissue` | Tissue masks and percentages, tile acceptance and blur checks |
+| `he_preprocessing.io` | Image reading |
 | `he_preprocessing.imageops` | Resizing, padding, tiling, mosaics and pixel replacement |
 | `he_preprocessing.normalization` | Macenko, Reinhard and Vahadane normalizers, stain utilities and persistence |
 | `he_preprocessing.pipeline` | Configurable image filters and batch processing |
@@ -33,7 +33,7 @@ the exact outputs and defaults.
 
 ```python
 from he_preprocessing.imageops import pad_image, resize_img, tile_image
-from he_preprocessing.io import read_image, save_img
+from he_preprocessing.io import read_image
 from he_preprocessing.tissue import get_tissue_mask, keep_tile
 
 rgb = read_image("tile.png")
@@ -42,7 +42,8 @@ tissue_mask = get_tissue_mask(rgb)
 
 `read_image` returns RGB `uint8`. `get_tissue_mask` returns a mask for the
 input tile. Other functions may preserve or change dtype and shape according
-to their specific options.
+to their specific options. Save arrays with Pillow, for example
+`Image.fromarray(rgb).save("name.png")` after `from PIL import Image`.
 
 ## Quality checks
 

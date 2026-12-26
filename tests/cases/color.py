@@ -32,18 +32,9 @@ def _od2rgb(images, name):
     return color.od2rgb(color.rgb2od(images[name]))
 
 
-def _rgb_to_hsd_batch(images, name):
-    return color.filter_rgb_to_hsd(images[name][None].astype("float64") / 255.0)
-
-
-def _filter_hsd_to_rgb(images, name):
-    hsd = color.filter_rgb_to_hsd(images[name][None].astype("float64") / 255.0)
-    return color.filter_hsd_to_rgb(hsd[0])
-
-
 def _hsv_channel(func, **kwargs):
     def call(images, name):
-        hsv = color.filter_rgb_to_hsv(images[name])
+        hsv = color.rgb2hsv(images[name])
         return getattr(color, func)(hsv, **kwargs)
 
     return call
@@ -133,7 +124,7 @@ SYNTHETIC = [
         _F + "filter_contrast_stretch",
         "default",
         inputs.HEAVY,
-        lambda i, n: color.filter_contrast_stretch(i[n]),
+        lambda i, n: color.contrast_stretch(i[n]),
     ),
     RefCase(
         _F + "filter_histogram_equalization",
@@ -189,15 +180,15 @@ SYNTHETIC = [
         _F + "filter_rgb_to_hsd",
         "uint8_hwc",
         inputs.HEAVY,
-        lambda i, n: color.filter_rgb_to_hsd(i[n]),
+        lambda i, n: color.rgb2hsd(i[n]),
     ),
-    RefCase("filter_rgb_to_hsd_batch", "float_nhwc", inputs.HEAVY, _rgb_to_hsd_batch),
-    RefCase("filter_hsd_to_rgb", "default", inputs.HEAVY, _filter_hsd_to_rgb),
+    RefCase("filter_rgb_to_hsd_batch", "float_nhwc", inputs.HEAVY, _rgb2hsd_batch),
+    RefCase("filter_hsd_to_rgb", "default", inputs.HEAVY, _hsd2rgb),
     RefCase(
         _F + "filter_rgb_to_hsv",
         "default",
         inputs.HEAVY,
-        lambda i, n: color.filter_rgb_to_hsv(i[n]),
+        lambda i, n: color.rgb2hsv(i[n]),
     ),
     RefCase(
         "filter_hsv_to_h",

@@ -101,7 +101,7 @@ def test_rgb2hsd_does_not_write_uint8_input():
 _FILTERS = [
     color.filter_rgb_to_grayscale,
     color.filter_invert,
-    color.filter_contrast_stretch,
+    color.contrast_stretch,
     color.filter_histogram_equalization,
     color.filter_adaptive_equalization,
     color.filter_local_equalization,
@@ -174,9 +174,9 @@ def test_hist_equalization_nbins64_uint8_divided_by_255_first():
 
 _STAGE_LABELS = {
     "filter_rgb_to_hed": "RGB to HED",
-    "filter_rgb_to_hsd": "RGB to HSD",
-    "filter_hsd_to_rgb": "HSD to RGB",
-    "filter_rgb_to_hsv": "RGB to HSV",
+    "rgb2hsd": "RGB to HSD",
+    "hsd2rgb": "HSD to RGB",
+    "rgb2hsv": "RGB to HSV",
     "filter_hsv_to_h": "HSV to H",
     "filter_hsv_to_s": "HSV to S",
     "filter_hsv_to_v": "HSV to S",  # old label kept verbatim
@@ -188,9 +188,9 @@ _STAGE_LABELS = {
 def _stage_input(name):
     rng = np.random.default_rng(7)
     rgb = rng.integers(1, 256, (12, 14, 3), dtype=np.uint8)
-    if name in ("filter_rgb_to_hed", "filter_rgb_to_hsd", "filter_rgb_to_hsv"):
+    if name in ("filter_rgb_to_hed", "rgb2hsd", "rgb2hsv"):
         return rgb
-    if name == "filter_hsd_to_rgb":
+    if name == "hsd2rgb":
         return color.rgb2hsd(rgb)
     if name.startswith("filter_hsv_to_"):
         return color.rgb2hsv(rgb)
@@ -221,11 +221,6 @@ def test_hsv_to_h_does_not_write_input(flatten, output_type):
         )
 
 
-def test_filter_rgb_to_hsd_tile_equals_rgb2hsd():
-    tile = np.random.default_rng(8).integers(0, 256, (6, 9, 3), dtype=np.uint8)
-    assert np.array_equal(color.filter_rgb_to_hsd(tile), color.rgb2hsd(tile))
-
-
 def test_rgb_to_hues_pure_colours():
     pixels = [
         (255, 0, 0),
@@ -244,14 +239,49 @@ def test_rgb_to_hues_pure_colours():
 
 
 def test_rgb_to_hues_equals_hsv_filters():
-    tile = _stage_input("filter_rgb_to_hsv")
-    expected = color.filter_hsv_to_h(color.filter_rgb_to_hsv(tile))
+    tile = _stage_input("rgb2hsv")
+    expected = color.filter_hsv_to_h(color.rgb2hsv(tile))
     assert np.array_equal(color.rgb_to_hues(tile), expected)
 
 
 def test_rgb_to_hues_leaves_input_unchanged():
-    tile = _stage_input("filter_rgb_to_hsv")
+    tile = _stage_input("rgb2hsv")
     tile.setflags(write=False)
     before = tile.copy()
     color.rgb_to_hues(tile)
     assert np.array_equal(tile, before)
+
+
+@pytest.mark.parametrize("batch_shape", [(2,), (3, 2)])
+def test_hsd2rgb_converts_batches_like_single_images(batch_shape):
+    rng = np.random.default_rng(9)
+    hsd = color.rgb2hsd(rng.integers(0, 256, (*batch_shape, 5, 3, 3), np.uint8))
+    out = color.hsd2rgb(hsd)
+    assert out.shape == hsd.shape
+    for i in np.ndindex(batch_shape):
+        assert np.array_equal(out[i], color.hsd2rgb(hsd[i]))
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16, np.uint32, np.uint64],
+)
+def test_invert_integer_dtypes(dtype):
+    values = np.array([0, 1, 100, 127], dtype=dtype)
+    out = color.invert(values)
+    assert out.tolist() == [255, 254, 155, 128]
+    assert out.dtype == (np.int16 if dtype is np.int8 else dtype)
+
+
+def test_invert_bool_and_float():
+    for values in (np.array([False, True]), np.array([0.0, 1.0], np.float32)):
+        out = color.invert(values)
+        assert out.dtype == np.uint8
+        assert out.tolist() == [255, 0]
+
+
+@pytest.mark.parametrize("dtype", [np.int16, np.int32, np.int64])
+def test_invert_signed_values_outside_the_image_range(dtype):
+    out = color.invert(np.array([-10, 0, 255, 300], dtype=dtype))
+    assert out.dtype == dtype
+    assert out.tolist() == [265, 255, 0, -45]

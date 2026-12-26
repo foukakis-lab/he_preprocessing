@@ -39,7 +39,7 @@ ignored, and a true value raises `ValueError` because the filter was removed.
 
 `apply_image_filters` accepts an RGB NumPy array and an optional ROI mask.
 `apply_filters_to_image` also accepts a PIL image or array and can load an ROI
-mask from a file path.
+mask from a file path. A missing or unreadable mask file raises an error.
 
 ## Process image files in a batch
 

@@ -56,5 +56,32 @@ NOT_COMPARED = {
     "he_preprocessing.filter.filter.get_microtome_artifact": (
         "dropped by owner (S62): microtome filter removed"
     ),
+    "open_image": ("dropped by owner (S63): use Pillow"),
+    "open_image_missing": ("dropped by owner (S63): use Pillow"),
+    "open_image_np": ("dropped by owner (S63): use Pillow"),
+    "he_preprocessing.utils.image.np_to_pil": ("dropped by owner (S63): use Pillow"),
+    "np_to_pil_bool": ("dropped by owner (S63): use Pillow"),
+    "np_to_pil_float": ("dropped by owner (S63): use Pillow"),
+    "pil_to_np": ("dropped by owner (S63): use np.asarray"),
+    "build_stack": ("dropped by owner (S63): use np.stack"),
+    "he_preprocessing.utils.image.bw_histogram": (
+        "dropped by owner (S63): histogram helper removed"
+    ),
+    "he_preprocessing.filter.filter.bw_histogram": (
+        "dropped by owner (S63): histogram helper removed"
+    ),
+    "ut_bw_histogram_gray": ("dropped by owner (S63): histogram helper removed"),
+    "he_preprocessing.filter.filter.otsu_threshold": (
+        "dropped by owner (S63): Otsu helpers removed"
+    ),
+    "he_preprocessing.filter.filter.tissue_percent_otsu": (
+        "dropped by owner (S63): Otsu helpers removed"
+    ),
+    "he_preprocessing.filter.filter.background_percent_otsu": (
+        "dropped by owner (S63): Otsu helpers removed"
+    ),
+    "he_preprocessing.utils.image.normalize_per_tissue_area": (
+        "dropped by owner (S63): moved into is_blurry"
+    ),
     # S42 also drops save_filtered_image, which the manifest already skips.
 }

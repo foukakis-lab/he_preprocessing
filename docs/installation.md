@@ -31,8 +31,13 @@ helpers document their return formats individually. For example,
 `he_preprocessing.io.read_image(path)` returns an RGB `uint8` array.
 
 Functions return processed arrays and do not modify their input arrays. Save
-results explicitly with `he_preprocessing.io.save_img` or another image
-writer.
+results explicitly, for example with Pillow:
+
+```python
+from PIL import Image
+
+Image.fromarray(rgb).save("name.png")
+```
 
 ## Import by topic
 
