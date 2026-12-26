@@ -27,6 +27,10 @@ dev = ["pytest", "ruff", "mypy", "PyYAML"]
 [project.urls]
 Homepage = "https://github.com/tsikup/he_preprocessing"
 
+[tool.hatch.build.targets.sdist]
+# README, LICENSE, pyproject.toml and .gitignore are added by hatchling
+only-include = ["src/he_preprocessing", "CHANGELOG.md"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/he_preprocessing"]
 

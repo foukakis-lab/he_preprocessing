@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
 
 permissions:
@@ -10,11 +11,15 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
@@ -28,3 +33,49 @@ jobs:
       - run: ruff format --check
       - run: mypy
       - run: pytest
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v7
+      # builds the sdist, then the wheel from that sdist
+      - run: uv build
+      - name: Check sdist contents
+        run: |
+          tar -tzf dist/*.tar.gz > "$RUNNER_TEMP/sdist.txt"
+          allowed='src/he_preprocessing/.*|README\.md|LICENSE|CHANGELOG\.md|pyproject\.toml|PKG-INFO|\.gitignore'
+          if sed 's|^[^/]*/||' "$RUNNER_TEMP/sdist.txt" | grep -vxE "$allowed"; then
+            echo "Unexpected files in the sdist (listed above)"
+            exit 1
+          fi
+      - name: Import every module from the installed wheel
+        run: |
+          uv venv "$RUNNER_TEMP/wheel-env"
+          uv pip install --python "$RUNNER_TEMP/wheel-env" dist/*.whl
+          cd "$RUNNER_TEMP"
+          wheel-env/bin/python -I - <<'PY'
+          import importlib
+          import importlib.util
+          import pkgutil
+
+          import he_preprocessing
+
+          assert importlib.util.find_spec("yaml") is None, "yaml must not be installed"
+
+          def fail(name):
+              raise
+
+          found = pkgutil.walk_packages(he_preprocessing.__path__, "he_preprocessing.", fail)
+          names = [module.name for module in found]
+          assert names, "no modules found"
+          for name in names:
+              importlib.import_module(name)
+          print(f"imported {len(names)} modules from {he_preprocessing.__path__[0]}")
+          PY
