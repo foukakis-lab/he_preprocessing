@@ -23,15 +23,19 @@ def filter_kmeans_segmentation(
     n_segments: int = 800,
 ) -> np.ndarray:
     """
-    Use K-means segmentation (color/space proximity) to segment RGB image where
-    each segment is colored based on the average color for that segment.
+    Segment an RGB image with SLIC and paint each segment with its average color.
+
+    SLIC is k-means clustering on color and position. The result is an image, not a
+    mask.
+
     Args:
-      np_img: Binary image as a NumPy array.
-      compactness: Color proximity versus space proximity factor.
-      n_segments: The number of segments.
+      np_img: RGB image of shape (H, W, 3).
+      compactness: Balance between color and space. Higher values give more weight
+        to position and more square segments.
+      n_segments: Approximate number of segments.
     Returns:
-      NumPy array (uint8) representing 3-channel RGB image where each segment has
-      been colored based on the average color for that segment.
+      Image of shape (H, W, 3) where each pixel has the average color of its
+      segment. It is uint8 for uint8 input.
     """
     labels = sk_segmentation.slic(
         np_img, compactness=compactness, n_segments=n_segments
@@ -46,14 +50,16 @@ def filter_threshold(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Return mask where a pixel has a value if it exceeds the threshold value.
+    Create a mask of the values that are greater than a threshold.
+
     Args:
-      np_img: Binary image as a NumPy array.
-      threshold: The threshold value to exceed.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Array of any shape, for example a grayscale image.
+      threshold: Values strictly above this become True.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing a mask where a pixel has a value (T, 1.0, or 255)
-      if the corresponding input array pixel exceeds the threshold value.
+      Mask of the same shape, True (or 1.0, 255) where the value is above
+      `threshold`.
     """
     result = np_img > threshold
     if output_type == "bool":
@@ -73,20 +79,28 @@ def filter_remove_small_objects(
     output_type: str = "uint8",
 ) -> np.ndarray:
     """
-    Filter image to remove small objects (connected components) less than a
-    particular minimum size. If avoid_overmask is True, this function can
-    recursively call itself with progressively smaller minimum size objects to
-    remove to reduce the amount of masking that this filter performs.
+    Remove connected regions of True pixels that are smaller than a minimum size.
+
+    True means foreground (kept, normally tissue). Pixels of a region with fewer than
+    `min_size` pixels become False. Pixels are connected through shared edges, not
+    corners. No False pixel becomes True.
+
+    Overmasking: if `avoid_overmask` is True, the percentage of False pixels in the
+    result is at least `overmask_thresh`, and `min_size` is at least 1, the filter
+    runs again with half of `min_size`. This repeats until the percentage is low
+    enough or `min_size` is below 1. The percentage counts all False pixels, also
+    those that were already False in the input, so the result can stay above the
+    limit.
+
     Args:
-      np_img: Image as a NumPy array of type bool.
-      min_size: Minimum size of small object to remove.
-      avoid_overmask: If True, avoid masking above the overmask_thresh percentage.
-      overmask_thresh: If avoid_overmask is True, avoid masking above this
-        threshold percentage value.
-      output_type: Type of array to return (bool, float, or uint8). The
-        overmask retry returns a bool mask, so output_type is applied once.
+      np_img: Mask array. Every nonzero value counts as True.
+      min_size: Regions with fewer pixels than this are removed.
+      avoid_overmask: Whether to reduce `min_size` when too much is filtered out.
+      overmask_thresh: Percentage (0-100) of False pixels that triggers the retry.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8).
+      Mask of the same shape, True (or 1.0, 255) for the remaining foreground.
     """
 
     rem_sm = np_img.astype(bool)  # make sure mask is boolean
@@ -131,13 +145,19 @@ def filter_remove_small_holes(
     output_type: str = "uint8",
 ) -> np.ndarray:
     """
-    Filter image to remove small holes less than a particular size.
+    Fill holes (regions of False pixels) that are smaller than a minimum size.
+
+    A region of False pixels, connected through shared edges, with fewer than
+    `min_size` pixels becomes True. A region that touches the image border is filled
+    too.
+
     Args:
-      np_img: Image as a NumPy array of type bool.
-      min_size: Remove small holes below this size.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Boolean mask, True for foreground.
+      min_size: Holes with fewer pixels than this are filled.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8).
+      Mask of the same shape with the small holes set to True (or 1.0, 255).
     """
 
     # old skimage rule: holes smaller than min_size are filled (size min_size kept)
@@ -160,17 +180,20 @@ def filter_hysteresis_threshold(
     output_type: str = "uint8",
 ) -> np.ndarray:
     """
-    Apply two-level (hysteresis) threshold to an image as a NumPy array,
-    returning a binary image.
+    Apply a two-level (hysteresis) threshold to an image.
+
+    A pixel is True if it is above `low` and belongs to a connected region of pixels
+    above `low` (connected through shared edges, not corners) that contains at least
+    one pixel above `high`.
 
     Args:
-      np_img: Image as a NumPy array.
-      low: Low threshold.
-      high: High threshold.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Single-channel image.
+      low: Lower threshold, in the units of `np_img`.
+      high: Upper threshold, in the units of `np_img`.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
-      pixel above hysteresis threshold.
+      Mask of the same shape, True (or 1.0, 255) for the selected pixels.
     """
     hyst = sk_filters.apply_hysteresis_threshold(np_img, low, high)
     if output_type == "bool":
@@ -184,15 +207,18 @@ def filter_hysteresis_threshold(
 
 def filter_otsu_threshold(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
     """
-    Compute Otsu threshold on image as a NumPy array and return binary image
-    based on pixels above threshold.
+    Create a mask of the pixels above the Otsu threshold of an image.
+
+    True means brighter than the threshold. On a grayscale slide image this is
+    normally the background, not the tissue.
 
     Args:
-      np_img: Image as a NumPy array.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Single-channel image.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
-      pixel above Otsu threshold.
+      Mask of the same shape, True (or 1.0, 255) where the value is above the Otsu
+      threshold.
     """
     otsu_thresh_value = sk_filters.threshold_otsu(np_img)
     otsu = np_img > otsu_thresh_value
@@ -212,17 +238,22 @@ def filter_entropy(
     output_type: str = "uint8",
 ) -> np.ndarray:
     """
-    Filter image based on entropy (complexity).
+    Create a mask of the pixels with high local entropy (much texture).
+
+    The entropy, in bits, of the gray levels is measured in a square window around
+    each pixel. Textured areas, such as tissue, give high values. The entropy is at most
+    `log2(neighborhood ** 2)`, so a window of 5 pixels or less never exceeds 5.
 
     Args:
-      np_img: Image as a NumPy array.
-      neighborhood: Neighborhood size (defines height and width of 2D array of
-        1's).
-      threshold: Threshold value.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Grayscale uint8 image (H, W), or RGB image (H, W, 3), which is first
+        converted to grayscale.
+      neighborhood: Height and width of the window in pixels.
+      threshold: Pixels with entropy strictly above this become True.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8) where True, 1.0, and 255 represent a
-      measure of complexity.
+      Mask of shape (H, W), True (or 1.0, 255) where the entropy is above
+      `threshold`.
     """
     if np_img.shape[-1] == 3:
         np_img = filter_rgb_to_grayscale(np_img)
@@ -247,17 +278,19 @@ def filter_canny(
     output_type: str = "uint8",
 ) -> np.ndarray:
     """
-    Filter image based on Canny algorithm edges.
+    Find edges with the Canny algorithm.
 
     Args:
-      np_img: Image as a NumPy array.
-      sigma: Width (std dev) of Gaussian.
-      low_threshold: Low hysteresis threshold value.
-      high_threshold: High hysteresis threshold value.
-      output_type: Type of array to return (bool, float, or uint8).
+      np_img: Grayscale image (H, W), or RGB image (H, W, 3), which is first
+        converted to uint8 grayscale.
+      sigma: Standard deviation of the Gaussian smoothing, in pixels.
+      low_threshold: Lower hysteresis threshold on the edge strength, in the value
+        scale of the grayscale image. None uses the default of `skimage`.
+      high_threshold: Upper hysteresis threshold, like `low_threshold`.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array (bool, float, or uint8) representing Canny edge map (binary
-      image).
+      Edge map of shape (H, W), True (or 1.0, 255) on edges.
     """
     if np_img.shape[-1] == 3:
         np_img = filter_rgb_to_grayscale(np_img)
@@ -276,11 +309,23 @@ def filter_canny(
 # TODO: Optimize it because there are too many false positives
 def get_microtome_artifact(img: np.ndarray) -> np.ndarray:
     """
-    Get microtome artifact mask.
+    Mask large dark areas, as a filter for microtome artifacts.
+
+    The image is converted to grayscale and split into bright and dark with the Otsu
+    threshold. Morphological closing with a 30x30 square turns dark areas that are too
+    narrow to hold such a square into bright ones. At the image border, about 15 pixels
+    of width are enough to stay dark. A 10x10 closing of the dark areas then fills small
+    gaps in them.
+
+    The result is 0 on the large dark areas, which on a slide image are normally the
+    tissue. It is 255 on the bright background and also on thin dark structures such
+    as narrow lines. So it does not single out thin artifacts: used as a keep mask,
+    it keeps them and removes large tissue areas.
+
     Args:
-        img: input image array
+      img: RGB uint8 image of shape (H, W, 3).
     Returns:
-        mask for microtome artifact
+      uint8 mask of shape (H, W) with values 0 and 255, as described above.
     """
     gray = cv.cvtColor(img, cv.COLOR_RGB2GRAY)
     ret2, gray = cv.threshold(gray, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU)

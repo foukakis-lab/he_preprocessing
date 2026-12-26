@@ -13,16 +13,25 @@ def mask_rgb(
     background: int | float | list | tuple | None = None,
 ) -> np.ndarray:
     """
-    Apply a mask to a 3-channel RGB image and output the result.
+    Apply a mask to a 3-channel RGB image and return the result.
+
+    Pixels (or channels) where `mask` is nonzero are kept. The others become black,
+    or the `background` color.
 
     Args:
-        rgb: RGB image as a NumPy array. It is not modified.
-        mask: An image mask whose nonzero values select pixels or channels.
-        background: background color to apply; if none, then it applies the
-            mask's default. With a 3-channel mask, each channel's background
-            value is applied where that channel of the mask is False.
+      rgb: RGB image of shape (H, W, 3). It is not modified.
+      mask: Mask of shape (H, W) or (H, W, 3); nonzero or True means keep. A mask
+        of shape (H, W, 1) works only without a `background`.
+      background: Value for the filtered out pixels: one number for all channels,
+        or a list or tuple with one value per channel. None, 0 and an empty list
+        give black. With a 3-channel mask, each channel's value is applied where
+        that channel of the mask is False.
     Returns:
-        New NumPy array representing an RGB image with mask applied.
+      New array of shape (H, W, 3) with the mask applied. It has the dtype of `rgb`.
+    Raises:
+      IndexError: If a non-empty `background` list or tuple has fewer than 3 values,
+        or if `mask` has shape (H, W, 1) and `background` is a nonzero number or a
+        non-empty list or tuple.
     """
     if mask.dtype != np.bool_:
         mask = mask != 0
@@ -52,14 +61,16 @@ def mask_rgb(
 
 def mask_gray(gray: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """
-    Apply a binary (T/F, 1/0) mask to a 1-channel grayscale image and output the result.
+    Multiply a 1-channel grayscale image by a mask.
 
     Args:
-        gray: Grayscale image as a NumPy array.
-        mask: An image mask to determine which pixels in the original image
-            should be displayed.
+      gray: Grayscale image of shape (H, W).
+      mask: Mask of the same shape, boolean or with values 1 (keep) and 0. Other
+        values are not treated as True: they multiply the pixel values, so a 255/0
+        mask does not give the original gray levels.
     Returns:
-        NumPy array representing an RGB image with mask applied.
+      New array `gray * mask` of shape (H, W), with 0 where the mask is False. The
+      dtype follows NumPy multiplication rules.
     """
     result = gray * mask
     return result
@@ -67,11 +78,13 @@ def mask_gray(gray: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 def uint8_to_bool(np_img: np.ndarray) -> np.ndarray:
     """
-    Convert NumPy array of uint8 (255,0) values to bool (True,False) values
+    Convert a mask with values 255 and 0 to a boolean mask.
+
     Args:
-      np_img: Binary image as NumPy rray of uint8 (255,0) values.
+      np_img: Mask array of any shape, normally uint8 with values 255 and 0. Every
+        nonzero value becomes True, so boolean and 1/0 masks work too.
     Returns:
-      NumPy array of bool (True,False) values.
+      Boolean array of the same shape.
     """
     result = (np_img / 255).astype(bool)
     return result
@@ -79,13 +92,17 @@ def uint8_to_bool(np_img: np.ndarray) -> np.ndarray:
 
 def mask_percent(np_img: np.ndarray) -> float:
     """
-    Determine the percentage of a NumPy array that is masked (how many of the
-    values are 0 values). Integer channels are summed without overflow.
+    Return the percentage (0-100) of zero values in an array.
+
+    For a mask, this is the share that is filtered out (False or 0). For an array of
+    shape (H, W, 3), it counts the pixels whose three channels sum to zero; integer
+    channels are summed without overflow. For any other shape it counts single
+    values.
 
     Args:
-      np_img: Image as a NumPy array.
+      np_img: Mask or image array.
     Returns:
-      The percentage of the NumPy array that is masked.
+      Percentage of zeros as a float from 0 to 100.
     """
     if (len(np_img.shape) == 3) and (np_img.shape[2] == 3):
         if np.issubdtype(np_img.dtype, np.integer):
