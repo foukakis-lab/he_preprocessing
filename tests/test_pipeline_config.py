@@ -3,6 +3,7 @@
 import dataclasses
 from collections import UserDict
 
+import numpy as np
 import pytest
 from PIL import Image
 from test_pipeline_filters import _config, _gray_and_pink_tile
@@ -79,6 +80,34 @@ def test_filter_images_accepts_config_and_validates_mapping_first(tmp_path):
 
     with pytest.raises(ValueError, match="unknown keys: bogus"):
         filter_images([path], _config(bogus=1))
+
+
+def test_old_microtome_key_false_is_ignored_and_input_is_unchanged():
+    values = _config(grays=True, remove_microtome_artifacts=False)
+    before = dict(values)
+    tile = _gray_and_pink_tile()
+
+    assert FilterConfig.from_dict(values) == FilterConfig.from_dict(_config(grays=True))
+    np.testing.assert_array_equal(
+        apply_image_filters(tile, filters2apply=values),
+        apply_image_filters(tile, filters2apply=_config(grays=True)),
+    )
+    assert values == before
+
+
+def test_old_microtome_key_true_raises_value_error():
+    values = _config(remove_microtome_artifacts=True)
+    before = dict(values)
+
+    with pytest.raises(ValueError, match="microtome filter was removed"):
+        FilterConfig.from_dict(values)
+
+    assert values == before
+
+
+def test_positional_settings_are_rejected():
+    with pytest.raises(TypeError):
+        FilterConfig(*_config().values())
 
 
 def test_from_yaml(tmp_path):

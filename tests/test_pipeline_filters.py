@@ -22,7 +22,6 @@ def _config(**changes):
         "redPen": False,
         "greenPen": False,
         "bluePen": False,
-        "remove_microtome_artifacts": False,
         "stain_norm": False,
         "stain_norm_mask": False,
         "stain_norm_luminosity": True,

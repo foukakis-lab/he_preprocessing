@@ -6,14 +6,14 @@ from os import PathLike
 from typing import Any, Self
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FilterConfig:
     """Settings of ``apply_image_filters``, with the key names of the old dict.
 
-    Fifteen keys are required. ``stain_normalizer`` (a fitted normaliser, the
+    Fourteen keys are required. ``stain_normalizer`` (a fitted normaliser, the
     path of an ``.npz`` checkpoint, or None) and ``stain_norm_reference`` (a
     mapping with optional ``dataset_level`` and ``slide_level`` CSV paths, or
-    None) are optional.
+    None) are optional. All settings are passed by name.
     """
 
     green: bool
@@ -21,7 +21,6 @@ class FilterConfig:
     redPen: bool
     greenPen: bool
     bluePen: bool
-    remove_microtome_artifacts: bool
     stain_norm: bool
     stain_norm_mask: bool
     stain_norm_luminosity: bool
@@ -38,10 +37,19 @@ class FilterConfig:
     def from_dict(cls, mapping: Mapping[str, Any]) -> Self:
         """Build a config from a dict, DotMap or any other mapping.
 
+        The old key ``remove_microtome_artifacts`` is ignored if its value is
+        false.
+
         Raises:
-            ValueError: if required keys are missing or unknown keys are present.
+            ValueError: if required keys are missing, unknown keys are present,
+                or ``remove_microtome_artifacts`` is true.
         """
         values = {key: mapping[key] for key in mapping}
+        if values.pop("remove_microtome_artifacts", False):
+            raise ValueError(
+                "The microtome filter was removed; set remove_microtome_artifacts "
+                "to False or delete the key"
+            )
         names = {field.name: field for field in fields(cls)}
         unknown = sorted(str(key) for key in set(values) - set(names))
         missing = sorted(

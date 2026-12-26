@@ -322,12 +322,11 @@ def test_morphology_filters_do_not_modify_input(gray_img, label, output_type):
     assert out.shape == gray_img.shape
 
 
-def test_kmeans_and_microtome_do_not_modify_input():
+def test_kmeans_does_not_modify_input():
     rng = np.random.default_rng(4)
     img = _readonly(rng.integers(0, 256, (32, 32, 3), dtype=np.uint8))
     before = img.copy()
     masks.filter_kmeans_segmentation(img, n_segments=10)
-    masks.get_microtome_artifact(img)
     assert np.array_equal(img, before)
 
 
@@ -433,11 +432,3 @@ def test_small_object_and_hole_filters_raise_no_deprecation_warning():
         masks.filter_remove_small_objects(mask, avoid_overmask=False)
         masks.filter_remove_small_holes(mask)
     assert not [w for w in caught if issubclass(w.category, FutureWarning)]
-
-
-def test_get_microtome_artifact_returns_uint8_mask():
-    rng = np.random.default_rng(6)
-    img = rng.integers(0, 256, (24, 40, 3), dtype=np.uint8)
-    out = masks.get_microtome_artifact(img)
-    assert out.dtype == np.uint8
-    assert out.shape == (24, 40)

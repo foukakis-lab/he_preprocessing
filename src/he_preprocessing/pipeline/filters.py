@@ -21,7 +21,6 @@ from he_preprocessing.masks import (
     filter_red_pen,
     filter_remove_small_objects,
     filter_threshold,
-    get_microtome_artifact,
     mask_rgb,
     uint8_to_bool,
 )
@@ -129,8 +128,6 @@ def apply_image_filters(
         masks.append(closing(filter_green_pen(rgb), mode="ignore"))
     if config.bluePen:
         masks.append(closing(filter_blue_pen(rgb), mode="ignore"))
-    if config.remove_microtome_artifacts:
-        masks.append(get_microtome_artifact(rgb))
 
     if config.stain_norm:
         rgb = _normalize_stains(rgb.astype(np.uint8), config, slide)
