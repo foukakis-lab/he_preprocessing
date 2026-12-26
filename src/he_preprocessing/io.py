@@ -1,4 +1,4 @@
-"""Image input/output helpers: open, convert and save images."""
+"""Open, convert and save images and thumbnails."""
 
 import logging
 import os
@@ -14,14 +14,16 @@ logger = logging.getLogger(__name__)
 def open_image(
     image_f: str | os.PathLike[str], folder: str | os.PathLike[str] | None = None
 ) -> Image.Image | None:
-    """Open an image, given an image filepath.
+    """Open an image file with PIL.
+
+    PIL reads the pixel data later, when it is first used. The color mode of the file
+    is kept (for example RGB, RGBA or grayscale).
 
     Args:
-        image_f: Image filename.
-        folder: Directory in which the images are stored.
-
+      image_f: Path of the image file, or its file name if `folder` is given.
+      folder: Directory of the image.
     Returns:
-        A PIL image, or None if the file cannot be opened.
+      A PIL image, or None if the file cannot be opened. No error is raised or logged.
     """
     if folder is None:
         filename = image_f
@@ -39,26 +41,32 @@ def open_image(
 def open_image_np(
     image_f: str | os.PathLike[str], folder: str | os.PathLike[str] | None = None
 ) -> np.ndarray:
-    """Open an image, given an image filepath, as a NumPy array.
+    """Open an image file as a NumPy array.
 
     Args:
-        image_f: Image filename.
-        folder: Directory in which the images are stored.
-
+      image_f: Path of the image file, or its file name if `folder` is given.
+      folder: Directory of the image.
     Returns:
-        The image as a NumPy array.
+      The image as a read-only array, in the color mode of the file. If the file
+      cannot be opened, no error is raised: the result is a 0-dimensional object
+      array that holds None. A file that opens but has damaged pixel data can raise
+      an `OSError`.
     """
     return pil_to_np(open_image(image_f, folder))
 
 
 def read_image(path: str) -> np.ndarray:
-    """Read an image to RGB uint8 (via OpenCV).
+    """Read an image file as an RGB uint8 array with OpenCV.
+
+    Grayscale images are returned with 3 equal channels, and an alpha channel is
+    dropped. 16-bit images are reduced to 8 bits. The EXIF orientation is applied,
+    unlike in `open_image_np`. A file that is missing or cannot be read raises a
+    `cv2.error`.
 
     Args:
-        path: Path of the image file.
-
+      path: Path of the image file.
     Returns:
-        The image as an (h, w, 3) RGB uint8 array.
+      uint8 RGB array of shape (H, W, 3).
     """
     im = cv.imread(path)
     # a missing file gives None here and cv.cvtColor raises, as before
@@ -66,28 +74,28 @@ def read_image(path: str) -> np.ndarray:
 
 
 def pil_to_np(pil_img: Image.Image | None) -> np.ndarray:
-    """Convert a PIL Image to a NumPy array.
-
-    Note that RGB PIL (w, h) -> NumPy (h, w, 1) or (h, w, 3).
+    """Convert a PIL image to a NumPy array.
 
     Args:
-        pil_img: The PIL Image.
-
+      pil_img: PIL image. None is not rejected: it gives a 0-dimensional object array.
     Returns:
-        The PIL image converted to a NumPy array.
+      Read-only array of shape (H, W) for one-channel images and (H, W, C) otherwise.
+      The dtype follows the image mode (uint8 for RGB and grayscale, bool for
+      1-bit images).
     """
     return np.asarray(pil_img)
 
 
 def np_to_pil(np_img: np.ndarray) -> Image.Image:
-    """Convert a NumPy array to a PIL Image.
+    """Convert a NumPy array to a PIL image.
 
     Args:
-        np_img: The image represented as a NumPy array. Boolean arrays become
-            0/255 uint8, float64 arrays are scaled by 255 to uint8.
-
+      np_img: Image array. Boolean arrays become uint8 with 0 and 255. float64 arrays
+        must be in [0, 1]; they are multiplied by 255 and converted to uint8. Other
+        dtypes are passed to PIL as they are, and PIL rejects some of them, for
+        example float32 color images.
     Returns:
-        The NumPy array converted to a PIL Image.
+      The PIL image.
     """
     if np_img.dtype == "bool":
         np_img = np_img.astype("uint8") * 255
@@ -101,13 +109,16 @@ def save_img(
     filepath: str,
     folder: str | None = None,
 ) -> None:
-    """Save an image; errors are logged and swallowed.
+    """Save an image to a file, and log errors instead of raising them.
+
+    Missing directories are created. The file extension selects the file format. A
+    `filepath` without a directory is not saved unless `folder` is given: an error is
+    logged.
 
     Args:
-        img: The image, a NumPy array or a PIL image.
-        filepath: The file path at which to save the image.
-        folder: If given, the directory to save into (replaces any directory
-            in `filepath`).
+      img: NumPy array (converted with `np_to_pil`) or PIL image.
+      filepath: Path of the new file.
+      folder: Directory to save into. It replaces any directory in `filepath`.
     """
     try:
         if folder is not None:
@@ -130,14 +141,16 @@ def save_thumbnail(
     path: str,
     display_path: bool = False,
 ) -> None:
-    """Save a thumbnail, specifying the maximum width or height; errors are
-    logged and swallowed.
+    """Save a resized copy of an image, and log errors instead of raising them.
+
+    The aspect ratio is kept. Images smaller than `size` are enlarged. Missing
+    directories are created.
 
     Args:
-        pil_img: The image (PIL, or a NumPy array) to save as a thumbnail.
-        size: The maximum width or height of the thumbnail.
-        path: The path to the thumbnail.
-        display_path: If True, log the thumbnail path at INFO level.
+      pil_img: PIL image or NumPy array (converted with `np_to_pil`).
+      size: Length of the longer side of the thumbnail, in pixels.
+      path: Path of the new file. The file extension selects the file format.
+      display_path: If True, log the path at INFO level.
     """
     try:
         if type(pil_img) is np.ndarray:

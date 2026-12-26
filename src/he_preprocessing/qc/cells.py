@@ -6,7 +6,15 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class TileCoords:
-    """Position and size of a tile, in the units of its filename."""
+    """
+    Position and size of a tile, in the units used in the tile filename.
+
+    Attributes:
+      x: Horizontal start of the tile.
+      y: Vertical start of the tile.
+      w: Width of the tile.
+      h: Height of the tile.
+    """
 
     x: int | float
     y: int | float
@@ -16,7 +24,13 @@ class TileCoords:
 
 @dataclass(frozen=True)
 class Point:
-    """A point such as a nucleus centroid."""
+    """
+    A point, such as the center of a nucleus.
+
+    Attributes:
+      x: Horizontal position.
+      y: Vertical position.
+    """
 
     x: int | float
     y: int | float
@@ -24,14 +38,19 @@ class Point:
 
 def check_cell_in_tile(tile_name: str, cell_path: str) -> bool:
     """
-    Check if cell is out of the tile's boundaries.
+    Check whether the nucleus centroid of a cell lies inside a tile.
+
+    Points on the tile border count as inside.
 
     Args:
-        tile_name: Tile's filename.
-        cell_path: Cell's filepath.
-
+      tile_name: Tile filename, in the form read by `get_tile_coords`.
+      cell_path: Path of the cell JSON file, read by `get_cell_coords`.
     Returns:
-        boolean: True if cell in tile, else false
+      True if the centroid is inside the tile, otherwise False.
+    Raises:
+      ValueError: If the tile name is not valid, see `get_tile_coords`.
+      IndexError: If the tile name has no opening parenthesis.
+      KeyError: If the JSON file has no `nucleusCentroid`, `x` or `y`.
     """
     tile_coords = get_tile_coords(tile_name)
     cell_coords = get_cell_coords(cell_path)
@@ -44,17 +63,18 @@ def check_cell_in_tile(tile_name: str, cell_path: str) -> bool:
 
 def get_tile_coords(tile_name: str) -> TileCoords:
     """
-    Get coordinates of a tile from its filename.
+    Read the position and size of a tile from its filename.
 
     Args:
-        tile_name: Filename of the tile, e.g. ``tile (x=100, y=200, w=64, h=64)``.
-
+      tile_name: Filename with the values in parentheses, for example
+        `tile (x=100, y=200, w=64, h=64)`.
     Returns:
-        TileCoords(x, y, w, h); each value is an int, or a float if not an integer.
-        Other entries in the name (e.g. ``d=``) are ignored.
-
+      `TileCoords` with each value as an int, or as a float if it is not written as
+      an integer. Other `name=number` entries (for example `d=1`) are ignored.
     Raises:
-        ValueError: if one of x, y, w, h is missing.
+      ValueError: If one of x, y, w, h is missing, or any entry is not
+        `name=number`.
+      IndexError: If the name has no opening parenthesis.
     """
     tile_coords = tile_name.split("(")[1].split(")")[0].split(",")
     coords: dict[str, int | float] = {}
@@ -72,13 +92,15 @@ def get_tile_coords(tile_name: str) -> TileCoords:
 
 def get_cell_coords(cell_path: str) -> Point:
     """
-    Get coordinates for the centroid of the cell's nucleus.
+    Read the centroid of a cell's nucleus from a JSON file.
 
     Args:
-        cell_path: Filepath for the cell.json file.
-
+      cell_path: Path of a JSON file with a `nucleusCentroid` object that has `x`
+        and `y`.
     Returns:
-        Point(x, y) from the ``nucleusCentroid`` entry.
+      `Point` with the centroid position.
+    Raises:
+      KeyError: If `nucleusCentroid`, `x` or `y` is missing.
     """
     with open(cell_path) as f:
         centroid = json.load(f)["nucleusCentroid"]

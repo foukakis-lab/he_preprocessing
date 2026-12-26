@@ -1,3 +1,8 @@
+"""Default values for tissue thresholds, text labels, saved images and cell colors.
+
+The package itself does not use these values.
+"""
+
 TISSUE_HIGH_THRESH: int = 80
 TISSUE_LOW_THRESH: int = 10
 

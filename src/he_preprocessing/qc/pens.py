@@ -50,9 +50,18 @@ PENS_RGB: dict[str, list[tuple[int, int, int]]] = {
 
 
 def pen_percent(img_np: np.ndarray, pen_color: str) -> float:
-    """Fraction (0-1) of pixels matching the thresholds of a pen colour.
+    """
+    Return the fraction (0-1) of pixels that have the color of a pen.
 
-    Raises ValueError for a colour not in PENS_RGB. The input is not modified.
+    A pixel matches if at least one threshold set of `PENS_RGB` for the color fits it.
+
+    Args:
+      img_np: RGB image of shape (H, W, 3) with values 0 to 255. It is not modified.
+      pen_color: `red`, `green` or `blue`.
+    Returns:
+      Fraction of pen pixels, from 0 to 1.
+    Raises:
+      ValueError: If `pen_color` is not one of the colors in `PENS_RGB`.
     """
     if pen_color not in PENS_RGB:
         raise ValueError(

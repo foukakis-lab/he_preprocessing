@@ -1,4 +1,8 @@
-"""Mask helpers."""
+"""Mask filters, and helpers to apply and measure masks.
+
+In the color and pen filters, True means keep the pixel and False means filtered
+out. The other functions say in their own text what True means.
+"""
 
 from he_preprocessing.masks.color import (
     filter_blue,

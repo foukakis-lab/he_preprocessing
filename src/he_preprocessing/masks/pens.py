@@ -11,12 +11,17 @@ logger = logging.getLogger(__name__)
 
 def filter_red_pen(rgb: np.ndarray, output_type: str = "bool") -> np.ndarray:
     """
-    Create a mask to filter out red pen marks from a slide.
+    Create a mask that filters out red pen marks.
+
+    It combines `filter_red` for several fixed threshold sets. A pixel is filtered
+    out (False) if at least one set matches it, and kept (True) otherwise.
+
     Args:
-      rgb: RGB image as a NumPy array.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is not pen.
     """
     result = (
         filter_red(
@@ -85,12 +90,17 @@ def filter_red_pen(rgb: np.ndarray, output_type: str = "bool") -> np.ndarray:
 
 def filter_green_pen(rgb: np.ndarray, output_type: str = "bool") -> np.ndarray:
     """
-    Create a mask to filter out green pen marks from a slide.
+    Create a mask that filters out green pen marks.
+
+    It combines `filter_green` for several fixed threshold sets. A pixel is filtered
+    out (False) if at least one set matches it, and kept (True) otherwise.
+
     Args:
-      rgb: RGB image as a NumPy array.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is not pen.
     """
     result = (
         filter_green(
@@ -195,12 +205,17 @@ def filter_green_pen(rgb: np.ndarray, output_type: str = "bool") -> np.ndarray:
 
 def filter_blue_pen(rgb: np.ndarray, output_type: str = "bool") -> np.ndarray:
     """
-    Create a mask to filter out blue pen marks from a slide.
+    Create a mask that filters out blue pen marks.
+
+    It combines `filter_blue` for several fixed threshold sets. A pixel is filtered
+    out (False) if at least one set matches it, and kept (True) otherwise.
+
     Args:
-      rgb: RGB image as a NumPy array.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is not pen.
     """
     result = (
         filter_blue(

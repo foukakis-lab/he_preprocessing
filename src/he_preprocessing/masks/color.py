@@ -1,4 +1,4 @@
-"""Colour-based mask filters."""
+"""Color-based mask filters."""
 
 import logging
 import math
@@ -18,21 +18,30 @@ def filter_green_channel(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Create a mask to filter out pixels with a green channel value greater than a
-    particular threshold, since hematoxylin and eosin are purplish and pinkish,
-    which do not have much green to them.
+    Create a mask that filters out pixels with a high green channel value.
+
+    Hematoxylin and eosin are purple and pink, with little green, while the bright
+    background has a high green value. A pixel is kept (True) if its green value g
+    satisfies 0 < g < `green_thresh`. So pixels with g >= `green_thresh`, and pixels
+    with g equal to 0, are filtered out (False).
+
+    Overmasking: if `avoid_overmask` is True, the percentage of filtered out pixels
+    is at least `overmask_thresh`, and `green_thresh` is below 255, the threshold is
+    raised halfway to 255 (rounded up) and the filter runs again. This repeats until
+    the percentage is low enough or the threshold reaches 255. The limit is thus not
+    guaranteed: pixels with g equal to 255 or 0 are always filtered out. An image of
+    plain light background can end up fully kept.
+
     Args:
-      np_img: RGB image as a NumPy array.
-      green_thresh: Green channel threshold value (0 to 255). If value is greater
-        than green_thresh, mask out pixel.
-      avoid_overmask: If True, avoid masking above the overmask_thresh percentage.
-      overmask_thresh: If avoid_overmask is True, avoid masking above this
-        threshold percentage value.
-      output_type: Type of array to return (bool, float, or uint8). The overmask
-        retry returns a bool mask, and output_type is applied once at the end.
+      np_img: RGB image of shape (H, W, 3) with values 0 to 255.
+      green_thresh: Green values at or above this are filtered out (0 to 255).
+      avoid_overmask: Whether to raise the threshold when too much is filtered out.
+      overmask_thresh: Percentage (0-100) of filtered out pixels that triggers the
+        retry.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing a mask where pixels above a particular green channel
-      threshold have been masked out.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is kept.
     """
 
     g = np_img[:, :, 1]
@@ -67,17 +76,21 @@ def filter_red(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Create a mask to filter out reddish colors, where the mask is based on a pixel
-    being above a red channel threshold value, below a green channel threshold
-    value, and below a blue channel threshold value.
+    Create a mask that filters out reddish pixels.
+
+    A pixel is filtered out (False) if red > `red_lower_thresh`,
+    green < `green_upper_thresh` and blue < `blue_upper_thresh` all hold.
+    All other pixels are kept (True).
+
     Args:
-      rgb: RGB image as a NumPy array.
-      red_lower_thresh: Red channel lower threshold value.
-      green_upper_thresh: Green channel upper threshold value.
-      blue_upper_thresh: Blue channel upper threshold value.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      red_lower_thresh: Red values above this count as reddish.
+      green_upper_thresh: Green values below this count as reddish.
+      blue_upper_thresh: Blue values below this count as reddish.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is kept.
     """
     r = rgb[:, :, 0] > red_lower_thresh
     g = rgb[:, :, 1] < green_upper_thresh
@@ -100,20 +113,22 @@ def filter_green(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Create a mask to filter out greenish colors, where the mask is based on a pixel
-    being below a red channel threshold value, above a green channel threshold
-    value, and above a blue channel threshold value.
-    Note that for the green ink, the green and blue channels tend to track together,
-    so we use a blue channel lower threshold value rather than a blue channel upper
-    threshold value.
+    Create a mask that filters out greenish pixels.
+
+    A pixel is filtered out (False) if red < `red_upper_thresh`,
+    green > `green_lower_thresh` and blue > `blue_lower_thresh` all hold.
+    All other pixels are kept (True).
+
     Args:
-      rgb: RGB image as a NumPy array.
-      red_upper_thresh: Red channel upper threshold value.
-      green_lower_thresh: Green channel lower threshold value.
-      blue_lower_thresh: Blue channel lower threshold value.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      red_upper_thresh: Red values below this count as greenish.
+      green_lower_thresh: Green values above this count as greenish.
+      blue_lower_thresh: Blue values above this count as greenish. It is a lower
+        limit because in green ink the green and blue channels change together.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is kept.
     """
     r = rgb[:, :, 0] < red_upper_thresh
     g = rgb[:, :, 1] > green_lower_thresh
@@ -136,17 +151,21 @@ def filter_blue(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Create a mask to filter out blueish colors, where the mask is based on a pixel
-    being below a red channel threshold value, below a green channel threshold
-    value, and above a blue channel threshold value.
+    Create a mask that filters out bluish pixels.
+
+    A pixel is filtered out (False) if red < `red_upper_thresh`,
+    green < `green_upper_thresh` and blue > `blue_lower_thresh` all hold.
+    All other pixels are kept (True).
+
     Args:
-      rgb: RGB image as a NumPy array.
-      red_upper_thresh: Red channel upper threshold value.
-      green_upper_thresh: Green channel upper threshold value.
-      blue_lower_thresh: Blue channel lower threshold value.
-      output_type: Type of array to return (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      red_upper_thresh: Red values below this count as bluish.
+      green_upper_thresh: Green values below this count as bluish.
+      blue_lower_thresh: Blue values above this count as bluish.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing the mask.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is kept.
     """
     r = rgb[:, :, 0] < red_upper_thresh
     g = rgb[:, :, 1] < green_upper_thresh
@@ -167,16 +186,18 @@ def filter_grays(
     output_type: str = "bool",
 ) -> np.ndarray:
     """
-    Create a mask to filter out pixels where the red, green, and blue channel values
-    are similar.
+    Create a mask that filters out gray pixels, including black and white.
+
+    A pixel is filtered out (False) if the absolute differences red-green, red-blue
+    and green-blue are all at most `tolerance`. All other pixels are kept (True).
+
     Args:
-      rgb: RGB image as a NumPy array.
-      tolerance: Tolerance value to determine how similar the values must be in
-        order to be filtered out
-      output_type: Type of array to eturn (bool, float, or uint8).
+      rgb: RGB image of shape (H, W, 3) with values 0 to 255.
+      tolerance: Largest channel difference that still counts as gray.
+      output_type: `bool`, `float` (values 1.0 and 0.0) or `uint8` (values 255 and 0).
+        Any other string also gives uint8.
     Returns:
-      NumPy array representing a mask where pixels with similar red, green, and blue
-      values have been masked out.
+      Mask of shape (H, W), True (or 1.0, 255) where the pixel is kept.
     """
     (h, w, c) = rgb.shape
 
