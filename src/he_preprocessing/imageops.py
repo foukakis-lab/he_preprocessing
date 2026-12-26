@@ -271,23 +271,3 @@ def create_mosaic(array: np.ndarray, ncols: int = 10) -> np.ndarray:
     )
 
     return result
-
-
-def build_stack(tup: tuple[np.ndarray, ...]) -> np.ndarray:
-    """Stack a tuple of images of the same shape into one array.
-
-    Args:
-      tup: Images, all of shape (H, W) or all of shape (H, W, C). Must not be empty.
-    Returns:
-      float64 array of shape (N, H, W) or (N, H, W, C). The values are not rescaled.
-    """
-    N = len(tup)
-    if len(tup[0].shape) == 3:
-        h, w, c = tup[0].shape
-        stack = np.zeros((N, h, w, c))
-    if len(tup[0].shape) == 2:
-        h, w = tup[0].shape
-        stack = np.zeros((N, h, w))
-    for i in range(N):
-        stack[i] = tup[i]
-    return stack

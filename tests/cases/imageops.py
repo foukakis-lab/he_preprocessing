@@ -53,13 +53,6 @@ def _is_image_misc(images, name):
     }
 
 
-def _build_stack(images, name, gray=False):
-    tiles = [images[n][:16, :16] for n in ("he_01", "he_02", "tiny_16")]
-    if gray:
-        tiles = [t.mean(axis=2) for t in tiles]
-    return imageops.build_stack(tuple(tiles))
-
-
 _ALL_HEAVY_ERR = {
     n: "ValueError (was AssertionError): 4 images are not divisible into 3 "
     "columns; unit-tested"
@@ -203,11 +196,4 @@ SYNTHETIC = [
         lambda images, name: imageops.is_uint8_image(images[name]),
     ),
     RefCase("is_image_misc", "default", None, _is_image_misc),
-    RefCase("build_stack", "rgb", None, _build_stack),
-    RefCase(
-        "build_stack",
-        "gray",
-        None,
-        lambda images, name: _build_stack(images, name, True),
-    ),
 ]

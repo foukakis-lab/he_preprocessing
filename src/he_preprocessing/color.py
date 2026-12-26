@@ -76,15 +76,15 @@ def rgb2hsd(X: np.ndarray) -> np.ndarray:
 
 
 def hsd2rgb(X_HSD: np.ndarray) -> np.ndarray:
-    """Convert one HSD (hue, saturation, density) image to RGB.
+    """Convert HSD (hue, saturation, density) to RGB.
 
-    This is the reverse of `rgb2hsd`. It works for one image only. A batch
-    (N, H, W, 3) gives no error, but the result has the wrong shape.
+    This is the reverse of `rgb2hsd`.
 
     Args:
-      X_HSD: Array of shape (H, W, 3) with the channels (D, cx, cy).
+      X_HSD: Array of shape (..., 3) with the channels (D, cx, cy), e.g. one image
+        (H, W, 3) or a batch (N, H, W, 3).
     Returns:
-      Float RGB array of shape (H, W, 3). Values are about [0, 1] for the output of
+      Float RGB array of the same shape. Values are about [0, 1] for the output of
       `rgb2hsd`. They are not clipped and not converted to uint8.
     Ref:
       van der Laak et al. Hue-Saturation-Density (HSD) Model for Stain Recognition
@@ -93,15 +93,15 @@ def hsd2rgb(X_HSD: np.ndarray) -> np.ndarray:
     X_HSD_0 = X_HSD[..., 0]
     X_HSD_1 = X_HSD[..., 1]
     X_HSD_2 = X_HSD[..., 2]
-    D_R = np.expand_dims(np.multiply(X_HSD_1 + 1, X_HSD_0), 2)
+    D_R = np.expand_dims(np.multiply(X_HSD_1 + 1, X_HSD_0), -1)
     D_G = np.expand_dims(
-        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 + np.sqrt(3.0) * X_HSD_2), 2
+        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 + np.sqrt(3.0) * X_HSD_2), -1
     )
     D_B = np.expand_dims(
-        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 - np.sqrt(3.0) * X_HSD_2), 2
+        np.multiply(0.5 * X_HSD_0, 2 - X_HSD_1 - np.sqrt(3.0) * X_HSD_2), -1
     )
 
-    X_OD = np.concatenate((D_R, D_G, D_B), axis=2)
+    X_OD = np.concatenate((D_R, D_G, D_B), axis=-1)
     X_RGB = 1.0 * np.exp(-X_OD)
     return X_RGB
 
@@ -132,17 +132,23 @@ def hsv2rgb(np_img: np.ndarray) -> np.ndarray:
 def invert(np_img: np.ndarray) -> np.ndarray:
     """Invert an image, so that black becomes white and white becomes black.
 
-    uint8 and int64 (`int`) input is computed as `255 - value`. Every other dtype is
-    treated as values in [0, 1]: it is multiplied by 255, converted to uint8 and
-    then inverted. Other integer types, such as int16, therefore give wrong values.
+    Integer input, signed or unsigned, is read on a 0 to 255 scale and computed as
+    `255 - value`. Values outside that range are not clipped: a signed type gives
+    the plain result (-10 gives 265, 300 gives -45), and an unsigned value above 255
+    wraps around. Results too large for the type, near its lowest value, also wrap
+    around. Every other dtype, such as bool or float, is treated as values in
+    [0, 1]: it is multiplied by 255, converted to uint8 and then inverted.
 
     Args:
       np_img: Image array of any shape.
     Returns:
-      Array of the same shape. It is int64 for int64 input and uint8 otherwise.
+      Array of the same shape. Integer input keeps its dtype, except int8, which
+      gives int16 because int8 cannot hold 255. Other input gives uint8.
     """
-    if np_img.dtype == int or np_img.dtype == np.uint8:
-        inverted = 255 - np_img
+    if np.issubdtype(np_img.dtype, np.integer):
+        # int8 cannot hold 255, so it is widened; other integer dtypes are kept
+        dtype = np.result_type(np_img.dtype, np.uint8)
+        inverted = np.subtract(255, np_img, dtype=dtype)
     else:
         inverted = 255 - (np_img * 255).astype("uint8")
     return inverted
@@ -252,31 +258,13 @@ def filter_invert(np_img: np.ndarray, output_type: str = "uint8") -> np.ndarray:
       output_type: "float" divides the inverted values by 255. Any other value keeps
         the result of `invert`.
     Returns:
-      Array of the same shape. It is float in [0, 1] for "float". Otherwise it is
-      uint8, or int64 for int64 input.
+      Array of the same shape. For "float" it is float, in [0, 1] unless integer
+      input is outside 0 to 255. Otherwise it has the dtype that `invert` returns.
     """
     inverted = invert(np_img)
     if output_type == "float":
         inverted = (inverted / 255).astype("float")
     return inverted
-
-
-def filter_contrast_stretch(
-    np_img: np.ndarray, low: int = 40, high: int = 60
-) -> np.ndarray:
-    """Increase the contrast of an image with `contrast_stretch`.
-
-    `low` and `high` are percentiles on a 0 to 255 scale, not intensity values.
-
-    Args:
-      np_img: Gray or color image of any shape.
-      low: Lower percentile on a 0 to 255 scale. Must be smaller than `high`.
-      high: Upper percentile on a 0 to 255 scale, at most 255.
-    Returns:
-      Array with the same shape and dtype. See `contrast_stretch`.
-    """
-    stretched = contrast_stretch(np_img, low, high)
-    return stretched
 
 
 def filter_histogram_equalization(
@@ -380,51 +368,6 @@ def filter_rgb_to_hed(np_img: np.ndarray, output_type: str = "uint8") -> np.ndar
     else:
         hed = (sk_exposure.rescale_intensity(hed, out_range=(0, 255))).astype("uint8")
     return hed
-
-
-def filter_rgb_to_hsd(np_img: np.ndarray) -> np.ndarray:
-    """Convert RGB to HSD (hue, saturation, density), same as `rgb2hsd`.
-
-    Args:
-      np_img: RGB array of shape (..., 3) with at least 2 dimensions. uint8 in
-        [0, 255] or float in [0, 1].
-    Returns:
-      Float array of the same shape with the channels (D, cx, cy).
-    Ref:
-      van der Laak et al. Hue-Saturation-Density (HSD) Model for Stain Recognition
-      in Digital Images From Transmitted Light Microscopy.
-    """
-    hsd = rgb2hsd(np_img)
-    return hsd
-
-
-def filter_hsd_to_rgb(np_img: np.ndarray) -> np.ndarray:
-    """Convert one HSD image to RGB, same as `hsd2rgb`.
-
-    It works for one image only. A batch gives a result with the wrong shape.
-
-    Args:
-      np_img: Array of shape (H, W, 3) with the channels (D, cx, cy).
-    Returns:
-      Float RGB array of shape (H, W, 3), with values about [0, 1].
-    Ref:
-      van der Laak et al. Hue-Saturation-Density (HSD) Model for Stain Recognition
-      in Digital Images From Transmitted Light Microscopy.
-    """
-    rgb = hsd2rgb(np_img)
-    return rgb
-
-
-def filter_rgb_to_hsv(np_img: np.ndarray) -> np.ndarray:
-    """Convert RGB to HSV (hue, saturation, value), same as `rgb2hsv`.
-
-    Args:
-      np_img: RGB array of shape (..., 3). uint8 in [0, 255] or float in [0, 1].
-    Returns:
-      Float array of the same shape, with values in [0, 1].
-    """
-    hsv = rgb2hsv(np_img)
-    return hsv
 
 
 def filter_hsv_to_h(
@@ -543,5 +486,5 @@ def rgb_to_hues(rgb: np.ndarray) -> np.ndarray:
       are 0 to 359. Because of rounding, float input can also give 360, which means
       the same as 0.
     """
-    hsv = filter_rgb_to_hsv(rgb)
+    hsv = rgb2hsv(rgb)
     return filter_hsv_to_h(hsv)

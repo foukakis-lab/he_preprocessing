@@ -7,12 +7,11 @@ from os import PathLike
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from skimage.morphology import closing
 
 from he_preprocessing.color import filter_invert, filter_rgb_to_grayscale
 from he_preprocessing.imageops import pad_image
-from he_preprocessing.io import open_image_np
 from he_preprocessing.masks import (
     filter_blue_pen,
     filter_grays,
@@ -174,9 +173,35 @@ def apply_filters_to_image(
     slide: object = None,
     filters2apply: FilterConfig | Mapping[str, Any] | None = None,
 ) -> np.ndarray:
-    """Filter an RGB image with an optional ROI mask loaded from a file."""
+    """Filter an RGB image with an optional ROI mask loaded from a file.
+
+    The mask file is read with Pillow before filtering, also when `apply_mask` is off.
+
+    Args:
+      np_img: RGB image, as a NumPy array or PIL image.
+      roi_f: Path of the ROI mask image, nonzero inside the region. None for no mask.
+      slide: Slide id, used to select the row of a slide-level stain reference.
+      filters2apply: Filter settings, see `apply_image_filters`. Required.
+    Returns:
+      The filtered RGB image, as returned by `apply_image_filters`.
+    Raises:
+      FileNotFoundError: If `roi_f` does not exist. The message names the file.
+      PIL.UnidentifiedImageError: If `roi_f` is not an image. The message names the
+        file.
+      OSError: If `roi_f` is damaged. The message names the file.
+      AssertionError: If `filters2apply` is None.
+      ValueError: If `filters2apply` has missing or unknown keys.
+    """
     img = np.asarray(np_img)
-    roi = open_image_np(roi_f) if roi_f is not None else None
+    roi = None
+    if roi_f is not None:
+        try:
+            with Image.open(roi_f) as roi_image:
+                roi = np.asarray(roi_image)
+        except (FileNotFoundError, UnidentifiedImageError):
+            raise  # these already name the file
+        except (OSError, SyntaxError) as error:
+            raise OSError(f"Cannot read ROI mask {roi_f}: {error}") from error
     return apply_image_filters(
         img, roi_mask=roi, filters2apply=filters2apply, slide=slide
     )

@@ -1,7 +1,6 @@
 """Tissue detection, tile selection and blur detection for image tiles."""
 
 import logging
-from operator import index
 from typing import Any
 
 import cv2
@@ -89,71 +88,11 @@ def rgb2gray_2(tile: np.ndarray) -> np.ndarray:
     return tile
 
 
-def bw_histogram(np_img: np.ndarray, max_value: Any = "auto") -> np.ndarray:
-    """
-    Compute a 256-bin histogram of the grayscale version of an image.
-
-    Args:
-      np_img: Grayscale image, or RGB image of shape (H, W, 3), which is first
-        converted to uint8 grayscale.
-      max_value: Upper end of the histogram range, which starts at 0. Values
-        outside the range are not counted. `auto` uses 255 if the largest gray value
-        is above 1, and 1 otherwise (also for a nearly black 8-bit image with only
-        0 and 1).
-    Returns:
-      float64 array of shape (256,) with the pixel count of each bin.
-    """
-    if len(np_img.shape) == 3 and np_img.shape[-1] == 3:
-        bw = rgb2gray(np_img)
-    else:
-        bw = np_img
-    if max_value == "auto":
-        if np.amax(bw) > 1:
-            max_value = 255
-        else:
-            max_value = 1
-    np_hist, _ = np.histogram(bw, bins=256, range=(0, max_value))
-    np_hist = np_hist.astype(float)
-    return np_hist
-
-
-def tissue_percent_1(np_img: np.ndarray) -> float:
-    """
-    Return the fraction (0-1) of tissue in an image, as detected by `rgb2gray_1`.
-
-    Args:
-      np_img: RGB image of shape (H, W, 3).
-    Returns:
-      Fraction of tissue pixels, from 0 to 1 (not 0 to 100).
-    """
-    # Binarize image
-    np_img_2 = rgb2gray_1(np_img)
-    # Calculate percentage of tissue coverage.
-    tissue_percentage = np_img_2.mean()
-    return tissue_percentage
-
-
-def tissue_percent_2(np_img: np.ndarray) -> float:
-    """
-    Return the fraction (0-1) of tissue in an image, as detected by `rgb2gray_2`.
-
-    Args:
-      np_img: RGB image of shape (H, W, 3), at least 21x21 pixels.
-    Returns:
-      Fraction of tissue pixels, from 0 to 1 (not 0 to 100).
-    Raises:
-      ValueError: If the image is smaller than 21x21.
-    """
-    np_img_2 = rgb2gray_2(np_img)
-    percentage = np_img_2.mean()
-    return percentage
-
-
 def keep_tile(
     tile: np.ndarray,
     tile_size: int,
     tissue_threshold: float,
-    pens_threshold: float = 0.2,
+    *,
     roi_mask: np.ndarray | None = None,
     pad: bool = False,
 ) -> bool:
@@ -167,7 +106,6 @@ def keep_tile(
       tile: RGB image of shape (H, W, 3).
       tile_size: Required height and width of the tile, in pixels.
       tissue_threshold: Minimum fraction of tissue, from 0 to 1.
-      pens_threshold: Not used.
       roi_mask: Region of interest as a mask with the tile's height and width;
         nonzero means inside. If given, the tissue fraction is measured within the
         region, and an empty region gives False.
@@ -205,9 +143,9 @@ def keep_tile(
     if tile.shape[0:2] == (tile_size, tile_size):
         if roi is None:
             # Check 1
-            percentage1 = tissue_percent_1(tile)
+            percentage1 = rgb2gray_1(tile).mean()
             # Check 2
-            percentage2 = tissue_percent_2(tile)
+            percentage2 = rgb2gray_2(tile).mean()
             check = percentage1 >= tissue_threshold and percentage2 >= tissue_threshold
         elif not roi.any():
             check = False
@@ -218,12 +156,6 @@ def keep_tile(
             check = percentage1 >= tissue_threshold and percentage2 >= tissue_threshold
     else:
         check = False
-
-    # TODO: Test it!!
-    # if pens.pen_percent(tile) <= pens_threshold:
-    #     check = check and True
-    # else:
-    #     check = check and False
 
     return check
 
@@ -278,7 +210,9 @@ def is_blurry(
     _blurry_var = blurry_var
 
     if normalize:
-        _blurry_var = normalize_per_tissue_area(np_img, _blurry_var)
+        tissue = get_tissue_mask(np_img, method="od")
+        tissue_pixels = int(np.count_nonzero(tissue))
+        _blurry_var = _blurry_var / tissue_pixels if tissue_pixels > 0 else np.inf
         threshold = threshold / (np_img.shape[1] ** 2)
 
     blurry = _blurry_var < threshold
@@ -287,25 +221,6 @@ def is_blurry(
         return blurry, blurry_var, blurry_max, _blurry_var, threshold
     else:
         return blurry
-
-
-def normalize_per_tissue_area(np_img: np.ndarray, value: float) -> float:
-    """
-    Divide a value by the number of tissue pixels in an image.
-
-    Tissue is detected with the `od` method of `get_tissue_mask`.
-
-    Args:
-      np_img: RGB image of shape (H, W, 3), at least 21x21 pixels.
-      value: Number to divide.
-    Returns:
-      `value` divided by the tissue pixel count, or infinity if there is no tissue.
-    Raises:
-      ValueError: If the image is smaller than 21x21.
-    """
-    grayscale = get_tissue_mask(np_img, method="od")
-    nonzero = int(np.count_nonzero(grayscale))
-    return value / nonzero if nonzero > 0 else np.inf
 
 
 def get_tissue_mask(np_img: np.ndarray, method: str = "od") -> np.ndarray:
@@ -327,92 +242,3 @@ def get_tissue_mask(np_img: np.ndarray, method: str = "od") -> np.ndarray:
         return rgb2gray_2(np_img)
     else:
         raise ValueError("method should be either 'morph' or 'od'.")
-
-
-def otsu_threshold(np_img: np.ndarray) -> np.integer:
-    """
-    Compute the Otsu threshold of an image as a bin index of its gray histogram.
-
-    The histogram is the 256-bin one from `bw_histogram`. Bins up to and including
-    the returned index form the dark class (tissue). For an 8-bit image with a
-    maximum above 1, the index is the gray level, and it equals
-    `skimage.filters.threshold_otsu` of the grayscale image, unless the image is
-    constant: then the result is 0. For a grayscale float image with values from 0
-    to 1, the index is not a gray value.
-
-    Args:
-      np_img: Grayscale or RGB image.
-    Returns:
-      Bin index from 0 to 254, as a NumPy integer.
-    """
-    # heavily inspired by scikit-image otsu implementation
-    # https://github.com/scikit-image/scikit-image/blob/master/skimage/filters/thresholding.py#L237
-    np_hist = bw_histogram(np_img)
-
-    bins = np.arange(256)
-
-    # class sizes (pixel counts) for all possible thresholds
-    w1 = np.cumsum(np_hist)
-    w2 = np.cumsum(np_hist[::-1])[::-1]
-
-    # class means for all possible thresholds
-    # https://stackoverflow.com/questions/26248654/how-to-return-0-with-divide-by-zero
-    a1 = np.cumsum(np_hist * bins)
-    mean1 = np.divide(a1, w1, out=np.zeros_like(a1), where=w1 != 0)
-
-    a2 = np.cumsum((np_hist * bins)[::-1])
-    mean2 = np.divide(a2, w2[::-1], out=np.zeros_like(a2), where=w2[::-1] != 0)[::-1]
-
-    # Clip ends to align class 1 and class 2 variables:
-    # The last value of ``weight1``/``mean1`` should pair with zero values in
-    # ``weight2``/``mean2``, which do not exist.
-    variance12 = w1[:-1] * w2[1:] * (mean1[:-1] - mean2[1:]) ** 2
-
-    idx = np.argmax(variance12)
-    otsu_th = bins[:-1][idx]
-    return otsu_th
-
-
-def tissue_percent_otsu(np_img: np.ndarray, threshold: Any = None) -> Any:
-    """
-    Return the fraction (0-1) of an image that is tissue by a gray level threshold.
-
-    Pixels in the `bw_histogram` bins at or below the threshold, the dark ones, count
-    as tissue.
-
-    Args:
-      np_img: Grayscale or RGB image.
-      threshold: Index of the last tissue bin, an integer. None uses
-        `otsu_threshold`. A constant image then counts as all background, unless it
-        is black (all tissue). A negative value gives 0.
-    Returns:
-      Fraction of tissue pixels, from 0 to 1.
-    Raises:
-      TypeError: If `threshold` is not an integer (also for 100.0).
-    """
-    if threshold is None:
-        threshold = otsu_threshold(np_img)
-
-    np_tile_hist = bw_histogram(np_img)
-    tissue_end = max(0, index(threshold) + 1)
-    tissue_perc = np.sum(np_tile_hist[:tissue_end]) / np.sum(np_tile_hist)
-    return tissue_perc
-
-
-def background_percent_otsu(np_img: np.ndarray, threshold: Any = None) -> Any:
-    """
-    Return the fraction (0-1) of an image that is background by a gray level threshold.
-
-    This is 1 minus `tissue_percent_otsu`.
-
-    Args:
-      np_img: Grayscale or RGB image.
-      threshold: Index of the last tissue bin, an integer. None uses
-        `otsu_threshold`. A constant image then counts as all background, unless it
-        is black (all tissue).
-    Returns:
-      Fraction of background pixels, from 0 to 1.
-    Raises:
-      TypeError: If `threshold` is not an integer (also for 100.0).
-    """
-    return 1.0 - tissue_percent_otsu(np_img, threshold)
