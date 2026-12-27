@@ -64,7 +64,8 @@ is printed. Some examples write small files to the current folder and replace fi
 with the same name, so run them in an empty folder.
 - The constants are not described here. See \
 [`{PACKAGE}.constants`]({GITHUB}/src/{PACKAGE}/constants.py).
-- The pages describe the newest code. An older version can differ.
+- The pages describe the newest code. The \
+[changelog]({GITHUB}/CHANGELOG.md) lists the differences between versions.
 """
 FOOTER = (
     "Made from the code by `tools/make_wiki.py`. At the next update, changes made "

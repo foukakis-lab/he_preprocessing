@@ -11,6 +11,7 @@ you need:
 - [Normalize stain appearance](normalization.md)
 - [Configure filters and process batches](pipeline.md)
 - [Run tests and reference comparisons](testing.md)
+- [See what changed between versions](../CHANGELOG.md)
 
 The package supports Python 3.11 or later and NumPy 2.0 or later. Its public
 image examples use RGB NumPy arrays with shape `(height, width, 3)`.

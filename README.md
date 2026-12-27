@@ -116,3 +116,4 @@ env -u HE_REAL_REFERENCE_DIR pytest -m slide -rs
 - [Stain normalization](docs/normalization.md)
 - [Filtering and batch processing](docs/pipeline.md)
 - [Testing and reference comparisons](docs/testing.md)
+- [Changelog](CHANGELOG.md)
