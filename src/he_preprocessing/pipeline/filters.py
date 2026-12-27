@@ -42,7 +42,20 @@ logger = logging.getLogger(__name__)
 
 
 def apply_image_original_filters(np_img: np.ndarray) -> np.ndarray:
-    """Apply the fixed green, gray, pen and small-object filter recipe."""
+    """Apply the fixed green, gray, pen and small-object filter recipe.
+
+    A pixel is kept only if all of `filter_green_channel`, `filter_grays`,
+    `filter_red_pen`, `filter_green_pen` and `filter_blue_pen` keep it, each with its
+    default settings (no closing of the pen masks). Then connected regions of kept
+    pixels smaller than 500 pixels are removed; this limit is halved, until it is
+    below 1, as long as 95% or more of the image would be removed.
+    There is no stain normalization and no padding.
+
+    Args:
+      np_img: RGB image of shape (H, W, 3) with values 0 to 255. It is not modified.
+    Returns:
+      New array with the same shape and dtype. Removed pixels are black.
+    """
     mask_not_green = filter_green_channel(np_img)
     mask_not_gray = filter_grays(np_img)
     mask_no_red_pen = filter_red_pen(np_img)
@@ -104,8 +117,48 @@ def apply_image_filters(
 ) -> np.ndarray:
     """Apply the configured filters and optional ROI mask to an RGB image.
 
-    ``filters2apply`` is a ``FilterConfig`` or a mapping that is converted with
-    ``FilterConfig.from_dict`` (``ValueError`` for missing or unknown keys).
+    The steps, each only if it is turned on in the settings, are:
+
+    1. Make the `green`, `grays`, `redPen`, `greenPen` and `bluePen` masks from the
+       input image (before stain normalization).
+    2. Normalize the stains of the whole image, then apply `stain_norm_mask`.
+    3. If `remove_small_objects` is on and step 1 made no mask, make one from the gray
+       levels of the current image.
+    4. Keep only the pixels that all masks keep. The others get `mask_background`.
+    5. Remove small objects. All removed pixels, also those from step 4, become black.
+    6. Set the pixels outside the region of interest to `mask_background`.
+    7. Pad a small image to `tileSize` with `constant_pad_value`.
+
+    The details of each setting are described in `FilterConfig`.
+
+    Args:
+      np_img: RGB image of shape (H, W, 3), uint8 with values 0 to 255. It is not
+        modified.
+      roi_mask: Region of interest of shape (H, W), nonzero inside the region. Used
+        only if `apply_mask` is on. None for no mask.
+      filters2apply: A `FilterConfig`, or a mapping that is converted with
+        `FilterConfig.from_dict`. Required.
+      slide: Slide id, used to select the row of a slide-level stain reference.
+    Returns:
+      The filtered image, of shape (H, W, 3), or (`tileSize`, `tileSize`, 3) if it was
+      padded. It has the dtype of `np_img`, or uint8 with `stain_norm`. If no filter,
+      normalization, mask or padding is applied, it is `np_img` itself, not a copy.
+    Raises:
+      AssertionError: If `filters2apply` is None.
+      TypeError: If `stain_normalizer` is not a stain normalizer or a path.
+      RuntimeError: If `stain_norm` is on and the normalizer is not fitted, for example
+        without `stain_normalizer` and without a `dataset_level` file.
+      FileNotFoundError: If a stain checkpoint or reference file does not exist.
+      KeyError: If a stain reference file has no `slide` column (when a slide id is
+        given) or another needed column is missing.
+      IndexError: If the `dataset_level` file has a header but no data row, or the
+        `slide_level` file has none and `slide` is None.
+      ValueError: If `filters2apply` has missing or unknown keys; the stain method is
+        unknown; a checkpoint is invalid; the slide id is not in the slide reference;
+        a stain reference file is empty; a slide reference is used
+        with a normalizer that is not based on a built-in class; `stain_norm_mask`
+        is on and the image is smaller than 21x21; or the image must be padded but is
+        larger than `tileSize` in one side.
     """
     assert filters2apply is not None, "Please specify `filters2apply`"
     config = (
@@ -179,18 +232,27 @@ def apply_filters_to_image(
 
     Args:
       np_img: RGB image, as a NumPy array or PIL image.
-      roi_f: Path of the ROI mask image, nonzero inside the region. None for no mask.
+      roi_f: Path of the ROI mask image, nonzero inside the region. Use one
+        channel and the height and width of `np_img`. None for no mask.
       slide: Slide id, used to select the row of a slide-level stain reference.
       filters2apply: Filter settings, see `apply_image_filters`. Required.
     Returns:
       The filtered RGB image, as returned by `apply_image_filters`.
     Raises:
-      FileNotFoundError: If `roi_f` does not exist. The message names the file.
+      FileNotFoundError: If `roi_f`, a stain checkpoint or a stain reference file does
+        not exist. The message names the file.
       PIL.UnidentifiedImageError: If `roi_f` is not an image. The message names the
         file.
       OSError: If `roi_f` is damaged. The message names the file.
       AssertionError: If `filters2apply` is None.
-      ValueError: If `filters2apply` has missing or unknown keys.
+      ValueError: If `filters2apply` has missing or unknown keys, and in the other
+        cases listed in `apply_image_filters`.
+      TypeError: If `stain_normalizer` has a wrong type.
+      RuntimeError: If stain normalization is on and the normalizer is not fitted.
+      KeyError: If a stain reference file has no `slide` column (when a slide id is
+        given) or another needed column is missing.
+      IndexError: If the `dataset_level` file has a header but no data row, or the
+        `slide_level` file has none and `slide` is None.
     """
     img = np.asarray(np_img)
     roi = None

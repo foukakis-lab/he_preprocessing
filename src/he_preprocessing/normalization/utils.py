@@ -10,10 +10,23 @@ def standardize_brightness(
     I: np.ndarray,  # noqa: E741
     percentile: float | np.floating | None = None,
 ) -> tuple[np.ndarray, float | np.floating]:
-    """Scale LAB lightness and return the RGB image and lightness used.
+    """Scale the lightness of an RGB image so that bright areas get full lightness.
 
-    The default scale uses the 95th percentile of the 8-bit LAB lightness.
-    A supplied percentile is used directly as the lightness divisor.
+    The image is converted to 8-bit LAB, the lightness channel (0 to 255) is
+    multiplied by `255 / p`, clipped to 255 and truncated, and the image is
+    converted back to RGB. The two color conversions can change pixel values a
+    little. If more than about 95% of the pixels are black, the default `p` is 0 and
+    the result is not meaningful.
+
+    Args:
+      I: RGB image, uint8, shape (height, width, 3). It is not changed.
+      percentile: Despite its name, not a percentile rank: the lightness value
+        `p`, on the 0 to 255 scale, that becomes the maximum (255). If None,
+        `p` is the 95th percentile of the lightness of `I`.
+    Returns:
+      A tuple of the new RGB image (uint8, same shape) and the value `p` used.
+    Raises:
+      AssertionError: When `I` is not a three-dimensional uint8 image.
     """
     assert is_uint8_image(I), "Image should be RGB uint8."
 
@@ -30,42 +43,96 @@ def standardize_brightness(
 
 
 def remove_zeros(I: np.ndarray) -> np.ndarray:  # noqa: E741
-    """Return a copy with zeros replaced by ones."""
+    """Return a copy of an array with all zeros replaced by ones.
+
+    Args:
+      I: Array of any shape.
+    Returns:
+      New array with the shape and dtype of `I`.
+    """
     result = I.copy()
     result[result == 0] = 1
     return result
 
 
 def RGB_to_OD(I: np.ndarray) -> np.ndarray:  # noqa: E741
-    """Convert RGB to optical density, treating zero intensities as one."""
+    """Convert RGB intensities to optical density.
+
+    Optical density is `-ln(intensity / 255)`: 0 for white, larger for darker
+    values. Zero intensities are treated as 1.
+
+    Args:
+      I: RGB values from 0 to 255, any shape.
+    Returns:
+      Float array with the shape of `I`.
+    """
     nonzero_rgb = remove_zeros(I)
     return -1 * np.log(nonzero_rgb / 255)
 
 
 def OD_to_RGB(OD: np.ndarray) -> np.ndarray:
-    """Convert optical density to RGB and cast the result to uint8."""
+    """Convert optical density to RGB intensities.
+
+    The value `255 * exp(-OD)` is truncated to uint8. It is not clipped, so a
+    negative optical density (a value above 255) does not give a valid result.
+
+    Args:
+      OD: Optical density, any shape.
+    Returns:
+      Uint8 array with the shape of `OD`.
+    """
     return (255 * np.exp(-1 * OD)).astype(np.uint8)
 
 
 def normalize_rows(A: np.ndarray) -> np.ndarray:
-    """Divide each row by its L2 norm, yielding NaNs for zero rows."""
+    """Scale each row of a matrix to length 1 (L2 norm).
+
+    Args:
+      A: Two-dimensional array.
+    Returns:
+      Float array with the shape of `A`. A row of zeros becomes NaN.
+    """
     return A / np.linalg.norm(A, axis=1)[:, None]
 
 
 def notwhite_mask(I: np.ndarray, thresh: float = 0.8) -> np.ndarray:  # noqa: E741
-    """Mask pixels whose LAB lightness divided by 255 is below thresh."""
+    """Return a mask of the pixels that are not white, which is taken as tissue.
+
+    Args:
+      I: RGB image, uint8, shape (height, width, 3).
+      thresh: A pixel is tissue if its 8-bit LAB lightness divided by 255 is
+        below this value (0 to 1).
+    Returns:
+      Boolean array of shape (height, width), True for tissue and False for
+      background. Black and other dark pixels are also True.
+    """
     I_LAB = cv.cvtColor(I, cv.COLOR_RGB2LAB)
     L = I_LAB[:, :, 0] / 255.0
     return L < thresh
 
 
 def has_enough_tissue(img: np.ndarray, min_fraction: float = 0.01) -> bool:
-    """Check the tissue fraction of an RGB tile after any brightness adjustment."""
+    """Check whether an RGB image has a minimum fraction of tissue pixels.
+
+    Tissue pixels are those of `notwhite_mask` with a threshold of 0.8.
+
+    Args:
+      img: RGB image, uint8, shape (height, width, 3).
+      min_fraction: Smallest accepted fraction of tissue pixels, from 0 to 1.
+    Returns:
+      True if the tissue fraction is at least `min_fraction`.
+    """
     return bool(notwhite_mask(img, thresh=0.8).mean() >= min_fraction)
 
 
 def sign(x: float) -> int | None:
-    """Return 1, -1, or 0 for a positive, negative, or zero scalar, or None for NaN."""
+    """Return the sign of a number.
+
+    Args:
+      x: A scalar.
+    Returns:
+      1 if `x` is positive, -1 if negative, 0 if zero, and None if it is NaN.
+    """
     if x > 0:
         return +1
     elif x < 0:
@@ -81,10 +148,23 @@ def get_concentrations(
     lamda: float = 0.01,
     numThreads: int = 1,
 ) -> np.ndarray:
-    """Return two nonnegative stain concentrations per pixel.
+    """Compute the concentrations of two stains in every pixel of an RGB image.
 
-    Minimize half the squared error in optical density plus lamda times the
-    sum of concentrations. The numThreads argument is retained for compatibility.
+    For each pixel, the non-negative concentrations that minimize half the squared
+    error in optical density plus `lamda` times their sum are found.
+
+    Args:
+      I: RGB values from 0 to 255, normally a uint8 image of shape
+        (height, width, 3).
+      stain_matrix: Two stain vectors in optical density, shape (2, 3), one per
+        row.
+      lamda: Weight of the sparsity (L1) penalty, in optical density units.
+      numThreads: Ignored.
+    Returns:
+      Float64 array of shape (number of pixels, 2), pixels in row-major order,
+      columns in the row order of `stain_matrix`. All values are at least 0.
+    Raises:
+      ValueError: When `stain_matrix` does not have shape (2, 3).
     """
     stains = np.asarray(stain_matrix, dtype=np.float64)
     if stains.shape != (2, 3):

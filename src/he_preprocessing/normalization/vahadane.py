@@ -95,11 +95,31 @@ def get_stain_matrix(
     lamda: float = 0.1,
     numThreads: int = 1,
 ) -> np.ndarray:
-    """Learn two stain vectors from non-white pixels, with hematoxylin first.
+    """Learn the two stain vectors of an RGB image with sparse dictionary learning.
 
-    The dictionary is learned by our own seeded, deterministic non-negative
-    dictionary learning (see _learn_dictionary). numThreads is accepted for
-    compatibility and ignored.
+    The optical densities of the tissue pixels are described as non-negative
+    sparse mixes of two vectors. The result is the same on every run (fixed
+    random seed). At most 100,000 pixels are used.
+
+    Unlike the Macenko `get_stain_matrix`, tissue is selected by lightness, not
+    by optical density, one tissue pixel is enough, and the values are never
+    negative. The image brightness is not adjusted here. For an image with only
+    one color, the two rows are equal, apart from rounding.
+
+    Args:
+      I: RGB image, uint8, shape (height, width, 3).
+      threshold: A pixel is tissue if its LAB lightness, scaled to 0..1, is below
+        this value.
+      lamda: Weight of the sparsity (L1) penalty, in optical density units. Larger
+        values give pixels less mixing of the two stains.
+      numThreads: Ignored.
+    Returns:
+      Float array of shape (2, 3) in optical density, one stain per row (R, G, B
+      columns), each of length 1. The vector with the larger red value is first
+      (compared before the final scaling to length 1); for H&E images this is
+      normally hematoxylin.
+    Raises:
+      ValueError: When the image has no tissue pixel.
     """
     mask = ut.notwhite_mask(I, thresh=threshold).reshape((-1,))
     if not mask.any():
@@ -115,17 +135,46 @@ def get_stain_matrix(
 
 
 class VahadaneNormalizer(StainNormalizerBase):
-    """Normalize RGB images using a fitted or supplied Vahadane stain matrix."""
+    """Normalize RGB images with Vahadane stain vectors.
+
+    The reference is a 2×3 stain matrix (one stain per row, hematoxylin first).
+    The stain concentrations of a tile are kept as they are and only colored with
+    the reference vectors.
+    """
 
     def __init__(
         self,
         luminosity: bool = True,
         dataset_stain_matrix_reference: np.ndarray | None = None,
     ) -> None:
+        """Set the options and any precomputed reference values.
+
+        Args:
+          luminosity: If True, the lightness of images is scaled with
+            `standardize_brightness` of this package before they are used.
+          dataset_stain_matrix_reference: Precomputed 2×3 stain matrix in optical
+            density. With it, `transform` works without `fit`. A call of `fit`
+            replaces it.
+        """
         super().__init__(luminosity=luminosity)
         self.stain_matrix_target = dataset_stain_matrix_reference
 
     def fit(self, reference: np.ndarray) -> Self:
+        """Learn the reference stain matrix from an RGB image.
+
+        It replaces any stain matrix set before. Tissue is checked after the
+        brightness adjustment, so with `luminosity` a dark image of one color can fail.
+
+        Args:
+          reference: RGB reference image, uint8, shape (height, width, 3). It is not
+            changed.
+        Returns:
+          This normalizer.
+        Raises:
+          ValueError: When less than 1% of the reference is tissue.
+          AssertionError: When `luminosity` is True and `reference` is not a uint8
+            image.
+        """
         target = reference
         if self.luminosity:
             target, _ = ut.standardize_brightness(target)
@@ -136,9 +185,17 @@ class VahadaneNormalizer(StainNormalizerBase):
 
     @property
     def stain_vectors(self) -> np.ndarray | None:
+        """The 2×3 reference stain matrix, or None if it is not set."""
         return self.stain_matrix_target
 
     def target_stains(self) -> np.ndarray:
+        """Return the RGB color of each reference stain.
+
+        The color is the one of a concentration of 1. The stain matrix must be set.
+
+        Returns:
+          Array of shape (2, 3), uint8: one RGB color per stain.
+        """
         return ut.OD_to_RGB(cast(np.ndarray, self.stain_matrix_target))
 
     def transform(
@@ -146,6 +203,24 @@ class VahadaneNormalizer(StainNormalizerBase):
         tile: np.ndarray,
         slide_stain_matrix_reference: np.ndarray | None = None,
     ) -> np.ndarray:
+        """Normalize the colors of an RGB tile to the reference stain vectors.
+
+        If less than 1% of the tile is tissue (checked after the brightness
+        adjustment), `tile` itself is returned, the same object and not adjusted.
+        Values are not clipped before the cast to uint8. Other errors are not caught.
+
+        Args:
+          tile: RGB image, uint8, shape (height, width, 3). It is not changed.
+          slide_stain_matrix_reference: 2×3 stain matrix of the slide of the tile,
+            rows in the order of the reference matrix. If None, it is learned from
+            the tile.
+        Returns:
+          RGB image, uint8, with the shape of `tile`.
+        Raises:
+          RuntimeError: When there is no reference stain matrix.
+          ValueError: When `slide_stain_matrix_reference` does not have shape (2, 3).
+          AssertionError: When `luminosity` is True and `tile` is not a uint8 image.
+        """
         self._require_fitted(self.stain_matrix_target is not None)
         image = tile
         if self.luminosity:
@@ -170,6 +245,27 @@ class VahadaneNormalizer(StainNormalizerBase):
         ).astype(np.uint8)
 
     def hematoxylin(self, I: np.ndarray) -> np.ndarray:  # noqa: E741
+        """Return an image of the hematoxylin stain of an RGB tile.
+
+        The stain matrix is learned from the tile itself; the reference of the
+        normalizer is not used and `fit` is not needed. Each value is
+        `exp(-concentration)` of the first stain: 1 means no hematoxylin, and lower
+        values mean more. For a tile with only one tissue color, the result is not
+        meaningful.
+
+        If an error occurs after the brightness adjustment, a warning is logged and
+        the input image is returned as uint8 (adjusted if `luminosity` is True). This
+        result has three channels, not one.
+
+        Args:
+          I: RGB image, uint8, shape (height, width, 3). It is not changed.
+        Returns:
+          Float64 array of shape (height, width) with values from 0 to 1. It is all
+          ones if less than 1% of the tile is tissue. After an error it is the uint8
+          RGB image described above.
+        Raises:
+          AssertionError: When `luminosity` is True and `I` is not a uint8 image.
+        """
         image = I
         if self.luminosity:
             image, _ = ut.standardize_brightness(image)

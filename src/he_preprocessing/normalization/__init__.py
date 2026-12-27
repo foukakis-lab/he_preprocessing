@@ -1,4 +1,9 @@
-"""Stain normalisation for RGB histology images."""
+"""Stain normalization for RGB histology images.
+
+A normalizer changes the colors of a tile so that they look like a reference.
+Create one with `create_normalizer` or a class of this package, give it a
+reference with `fit` (or with precomputed values), then call `transform`.
+"""
 
 from typing import Any
 
@@ -25,7 +30,22 @@ _METHODS = {
 
 
 def create_normalizer(method: str, **options: Any) -> StainNormalizerBase:
-    """Create a normaliser with the constructor options for the chosen method."""
+    """Create a stain normalizer for the chosen method.
+
+    Args:
+      method: `"macenko"`, `"reinhard"` or `"vahadane"` (lower case).
+      **options: Keyword arguments of the class for that method.
+        All accept `luminosity`. `MacenkoNormalizer` also accepts
+        `dataset_maxC_reference` and `dataset_stain_matrix_reference`,
+        `ReinhardNormalizer` accepts `dataset_means` and `dataset_stds`, and
+        `VahadaneNormalizer` accepts `dataset_stain_matrix_reference`.
+    Returns:
+      A new normalizer object of the class for `method`.
+    Raises:
+      ValueError: When `method` is unknown.
+      TypeError: When an option is not accepted by the chosen class.
+      Exception: When `"macenko"` gets only one of its two reference options.
+    """
     try:
         normalizer_class = _METHODS[method]
     except KeyError:
