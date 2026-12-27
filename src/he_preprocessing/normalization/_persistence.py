@@ -164,7 +164,7 @@ def load_normalizer(path: str | PathLike[str]) -> StainNormalizerBase:
     as `OSError` or `NotImplementedError`.
 
     Args:
-      path: File written by `save_normalizer`, ending in `.npz`.
+      path: File written by the `save` method of a normalizer, ending in `.npz`.
     Returns:
       A normalizer of the built-in class for the saved method, ready for `transform`.
     Raises:
