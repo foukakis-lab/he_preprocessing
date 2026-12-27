@@ -19,7 +19,14 @@ logger = logging.getLogger(__name__)
 
 
 def lab_split(I: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:  # noqa: E741
-    """Convert a uint8 RGB image to three floating-point LAB channels."""
+    """Convert an RGB image to its three LAB channels as float images.
+
+    Args:
+      I: RGB image, uint8, shape (height, width, 3).
+    Returns:
+      Three float32 arrays of shape (height, width): L (0 to 100), a and b
+      (centered on 0, from -128 to 127).
+    """
     lab = cv.cvtColor(I, cv.COLOR_RGB2LAB).astype(np.float32)
     I1, I2, I3 = cast(tuple[np.ndarray, np.ndarray, np.ndarray], cv.split(lab))
     I1 /= 2.55
@@ -52,15 +59,19 @@ def _copy_shared_channels(*channels: np.ndarray) -> tuple[np.ndarray, ...]:
 
 
 def merge_back(I1: np.ndarray, I2: np.ndarray, I3: np.ndarray) -> np.ndarray:
-    """Rescale three LAB channels and convert them to uint8 RGB.
+    """Convert three LAB channels back to one RGB image.
 
-    Supported inputs are ordinary ``numpy.ndarray`` channels, including
-    identical or overlapping views (sliced, reversed, transposed, broadcast).
-    The result equals the legacy in-place ``*= 2.55``, ``+= 128`` pixels, except
-    for channels whose rows overlap within themselves (e.g. a writeable
-    ``sliding_window_view``), which use their logical values. Inputs are left
-    unchanged. Masked arrays and separate ``np.memmap`` objects over shared
-    bytes are not supported.
+    The channels use the scales of `lab_split`. They are converted to 8-bit LAB
+    values, clipped to 0..255 and truncated, then converted to RGB. The inputs
+    are not changed, also when they share memory. Masked arrays, and separate
+    `np.memmap` objects over the same bytes, are not supported.
+
+    Args:
+      I1: L channel, float array, 0 to 100.
+      I2: a channel, float array of the same shape, centered on 0.
+      I3: b channel, float array of the same shape, centered on 0.
+    Returns:
+      RGB image, uint8, shape (height, width, 3).
     """
     overlap_12 = np.may_share_memory(I1, I2)
     overlap_13 = np.may_share_memory(I1, I3)
@@ -101,7 +112,17 @@ def get_mean_std(
     tuple[np.ndarray, np.ndarray, np.ndarray],
     tuple[np.ndarray, np.ndarray, np.ndarray],
 ]:
-    """Return the mean and standard deviation of each LAB channel as arrays."""
+    """Compute the mean and standard deviation of each LAB channel of an image.
+
+    All pixels are used, background included. The scales are those of `lab_split`:
+    L from 0 to 100, a and b centered on 0.
+
+    Args:
+      I: RGB image, uint8, shape (height, width, 3).
+    Returns:
+      A tuple `(means, stds)`. Each is a tuple of three float64 arrays of shape
+      (1, 1), for L, a and b.
+    """
     I1, I2, I3 = lab_split(I)
     m1, sd1 = cv.meanStdDev(I1)
     m2, sd2 = cv.meanStdDev(I2)
@@ -110,7 +131,12 @@ def get_mean_std(
 
 
 class ReinhardNormalizer(StainNormalizerBase):
-    """Normalize RGB images using fitted or supplied LAB statistics."""
+    """Normalize RGB images by matching the mean and spread of their LAB channels.
+
+    The reference is the mean and the standard deviation of L, a and b, on the
+    scales of `lab_split` (L from 0 to 100, a and b centered on 0). Get them from
+    an image with `fit`, or pass both here; then `transform` works without `fit`.
+    """
 
     def __init__(
         self,
@@ -118,11 +144,34 @@ class ReinhardNormalizer(StainNormalizerBase):
         dataset_means: np.ndarray | Sequence[float] | None = None,
         dataset_stds: np.ndarray | Sequence[float] | None = None,
     ) -> None:
+        """Set the options and any precomputed reference values.
+
+        Args:
+          luminosity: If True, the lightness of images is scaled with
+            `standardize_brightness` of this package before they are used.
+          dataset_means: Three reference means (L, a, b). A call of `fit` replaces
+            them.
+          dataset_stds: Three reference standard deviations (L, a, b). A call of
+            `fit` replaces them.
+        """
         super().__init__(luminosity=luminosity)
         self.target_means = dataset_means
         self.target_stds = dataset_stds
 
     def fit(self, reference: np.ndarray) -> Self:
+        """Take the reference means and standard deviations from an RGB image.
+
+        All pixels are used, background included, and there is no tissue check.
+
+        Args:
+          reference: RGB reference image, uint8, shape (height, width, 3). It is not
+            changed.
+        Returns:
+          This normalizer.
+        Raises:
+          AssertionError: When `luminosity` is True and `reference` is not a uint8
+            image.
+        """
         target = reference
         if self.luminosity:
             target, _ = ut.standardize_brightness(target)
@@ -137,6 +186,11 @@ class ReinhardNormalizer(StainNormalizerBase):
     ) -> tuple[
         np.ndarray | Sequence[float] | None, np.ndarray | Sequence[float] | None
     ]:
+        """The tuple (means, standard deviations) of the reference, for L, a and b.
+
+        These are color statistics, not stain vectors. Each one is None if it is
+        not set.
+        """
         return self.target_means, self.target_stds
 
     def transform(
@@ -145,6 +199,29 @@ class ReinhardNormalizer(StainNormalizerBase):
         slide_means: np.ndarray | Sequence[float] | None = None,
         slide_stds: np.ndarray | Sequence[float] | None = None,
     ) -> np.ndarray:
+        """Normalize the colors of an RGB tile to the reference statistics.
+
+        Each LAB channel is shifted and scaled from the source statistics to the
+        reference statistics. All pixels are used, background included, and there is
+        no tissue check. If a source standard deviation is 0 (for example a plain
+        white tile), the colors of the result are normally wrong, without an error. If
+        an error is raised during the normalization, a warning is logged and the input
+        is returned, with adjusted brightness if `luminosity` is True.
+
+        Args:
+          tile: RGB image, uint8, shape (height, width, 3). It is not changed.
+          slide_means: Three LAB means of the slide of the tile, on the scales of
+            `get_mean_std`. They are applied to the tile after the brightness
+            adjustment.
+          slide_stds: Three LAB standard deviations of the slide. The two slide
+            arguments are used only if both are given; otherwise both statistics are
+            computed from the tile.
+        Returns:
+          RGB image, uint8, with the shape of `tile`.
+        Raises:
+          RuntimeError: When the reference means or standard deviations are not set.
+          AssertionError: When `luminosity` is True and `tile` is not a uint8 image.
+        """
         self._require_fitted(
             self.target_means is not None and self.target_stds is not None
         )

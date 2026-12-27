@@ -1,4 +1,4 @@
-"""Versioned NumPy checkpoints for fitted stain normalisers."""
+"""Save and load stain normalizers as versioned NumPy checkpoint files."""
 
 from os import PathLike
 from pathlib import Path
@@ -47,6 +47,25 @@ def _reference_array(key: str, value: object) -> np.ndarray:
 
 
 def save_normalizer(normalizer: StainNormalizerBase, path: str | PathLike[str]) -> None:
+    """Save a stain normalizer and its reference values to an `.npz` file.
+
+    The file holds the format version (1), the method name, `luminosity` and the
+    reference arrays: the stain matrix (Macenko, Vahadane), the dataset stain
+    strengths and the fit concentrations of all pixels if present (Macenko), or
+    the means and standard deviations (Reinhard). It holds no pickled objects.
+    The file is written to a temporary file first and then moved into place.
+
+    Args:
+      normalizer: A Macenko, Vahadane or Reinhard normalizer with its reference
+        set.
+      path: Target file, ending in `.npz`. An existing file is replaced.
+    Raises:
+      ValueError: When the path does not end in `.npz`, the type of `normalizer`
+        is not supported, or a reference array has a wrong shape or is not
+        numeric.
+      RuntimeError: When the reference is not set yet.
+      FileNotFoundError: When the folder of `path` does not exist.
+    """
     checkpoint = _npz_path(path)
     state: dict[str, object]
     if isinstance(normalizer, MacenkoNormalizer):
@@ -137,7 +156,22 @@ def _restore(state: NpzFile) -> StainNormalizerBase:
 
 
 def load_normalizer(path: str | PathLike[str]) -> StainNormalizerBase:
-    """Load a fitted stain normaliser from a version-1 .npz checkpoint."""
+    """Load a stain normalizer from a version 1 `.npz` checkpoint file.
+
+    The file is read with `allow_pickle=False`, so no pickled object is loaded.
+    Damage is not always detected, and some damaged files raise another error, such
+    as `OSError` or `NotImplementedError`.
+
+    Args:
+      path: File written by `save_normalizer`, ending in `.npz`.
+    Returns:
+      A normalizer of the built-in class for the saved method, ready for `transform`.
+    Raises:
+      ValueError: When the path does not end in `.npz`, or the file is not a
+        valid checkpoint: empty, pickled, missing an entry, or with a
+        wrong version, method or array.
+      FileNotFoundError: When the file does not exist.
+    """
     checkpoint = _npz_path(path)
     try:
         archive = np.load(checkpoint, allow_pickle=False)

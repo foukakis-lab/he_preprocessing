@@ -23,7 +23,12 @@ _Path = str | PathLike[str]
 
 @dataclass(frozen=True)
 class BatchError:
-    """The exception type name and message for a failing item."""
+    """The exception type name and message for a failing item.
+
+    Attributes:
+      type: Class name of the exception, for example `ValueError`.
+      message: The exception as a string.
+    """
 
     type: str
     message: str
@@ -45,7 +50,31 @@ def _run_item(func: Callable[[T], R], item: T) -> R | BatchError:
 def run_batch(
     func: Callable[[T], R], items: Sequence[T], *, workers: int = 1
 ) -> dict[T, R | BatchError]:
-    """Apply a function to unique, hashable items and keep their input order."""
+    """Apply a function to unique, hashable items and keep their input order.
+
+    An exception raised for one item does not stop the batch: the result of that item
+    is a `BatchError`, and the error is logged. Exceptions that do not derive from
+    `Exception`, such as KeyboardInterrupt, are not caught.
+
+    With more than one worker, a worker process that crashes stops the pool: all items
+    that are not finished, also those that did not cause the crash, get a `BatchError`
+    of type `BrokenProcessPool`. Errors raised by `func` are logged in the worker
+    process, so log handlers set up only in the main process may not receive them.
+
+    Args:
+      func: Function called with one item. With more than one worker, the function,
+        the items and the results must be picklable (so no lambdas or local
+        functions); what cannot be pickled gives a `BatchError`.
+      items: The items. No two may be equal, because they are the keys of the result.
+      workers: 1 runs the items one after another in the calling process. A larger
+        number runs them in up to that many separate processes; a script then usually
+        needs an `if __name__ == "__main__":` guard. Must be at least 1.
+    Returns:
+      Dict from each item to the value of `func`, or to a `BatchError`, in the order
+      of `items`.
+    Raises:
+      ValueError: If two items are equal, or `workers` is below 1.
+    """
     if len(set(items)) != len(items):
         raise ValueError("Batch items must have unique keys; duplicate input found")
     if workers == 1:
@@ -96,8 +125,26 @@ def filter_images(
 ) -> dict[_Path, np.ndarray | BatchError]:
     """Filter image files and return pixels or errors keyed by the original paths.
 
-    A mapping for ``filters2apply`` is converted once, before any image is read,
-    so missing or unknown keys raise ``ValueError`` for the whole batch.
+    Each image is opened with Pillow, converted to RGB and passed with its ROI mask
+    file and slide id to `apply_filters_to_image`. An error for one image, such as a
+    missing file, gives a `BatchError` for that path and does not stop the batch. A
+    mapping for `filters2apply` is converted once, before any image is read.
+
+    Args:
+      image_paths: Paths of the image files, each only once.
+      filters2apply: Filter settings for all images, see `apply_image_filters`. With
+        more than one worker they must be picklable.
+      roi_paths: One ROI mask path or None per image, in the same order. None for no
+        masks at all.
+      slides: One slide id per image, in the same order. None for no ids.
+      workers: Number of worker processes, see `run_batch`.
+    Returns:
+      Dict from each path, as given, to the filtered image or a `BatchError`, in the
+      order of `image_paths`.
+    Raises:
+      ValueError: If `roi_paths` or `slides` has another length than `image_paths`,
+        `filters2apply` has missing or unknown keys, a path appears twice (also with
+        another mask or slide id), or `workers` is below 1.
     """
     if roi_paths is not None and len(roi_paths) != len(image_paths):
         raise ValueError("roi_paths must match the length of image_paths")
