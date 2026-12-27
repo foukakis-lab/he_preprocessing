@@ -203,10 +203,18 @@ class ReinhardNormalizer(StainNormalizerBase):
 
         Each LAB channel is shifted and scaled from the source statistics to the
         reference statistics. All pixels are used, background included, and there is
-        no tissue check. If a source standard deviation is 0 (for example a plain
-        white tile), the colors of the result are normally wrong, without an error. If
-        an error is raised during the normalization, a warning is logged and the input
-        is returned, with adjusted brightness if `luminosity` is True.
+        no tissue check.
+
+        If the statistics are computed from the tile and one of its LAB channels is
+        constant after the brightness adjustment, the channel cannot be scaled. Then a
+        warning is logged and `tile` itself is returned, the same object and not
+        adjusted. This is the case for tiles of one color, such as plain white, and
+        without `luminosity` also for tiles with only gray pixels. Nearly constant
+        channels are still scaled, which can change the colors strongly; the brightness
+        adjustment can make gray pixels nearly gray.
+
+        If an error is raised during the normalization, a warning is logged and the
+        input is returned, with adjusted brightness if `luminosity` is True.
 
         Args:
           tile: RGB image, uint8, shape (height, width, 3). It is not changed.
@@ -215,7 +223,8 @@ class ReinhardNormalizer(StainNormalizerBase):
             adjustment.
           slide_stds: Three LAB standard deviations of the slide. The two slide
             arguments are used only if both are given; otherwise both statistics are
-            computed from the tile.
+            computed from the tile. They must not be 0: the result is then normally
+            wrong, without an error.
         Returns:
           RGB image, uint8, with the shape of `tile`.
         Raises:
@@ -236,6 +245,10 @@ class ReinhardNormalizer(StainNormalizerBase):
             if slide_means is not None and slide_stds is not None:
                 means, stds = slide_means, slide_stds
             else:
+                # Rounding can make the deviation of a constant channel nonzero.
+                if any(channel.min() == channel.max() for channel in (I1, I2, I3)):
+                    logger.warning("Reinhard transform skipped: constant LAB channel")
+                    return tile
                 means, stds = get_mean_std(image)
             target_means = cast(np.ndarray | Sequence[float], self.target_means)
             target_stds = cast(np.ndarray | Sequence[float], self.target_stds)

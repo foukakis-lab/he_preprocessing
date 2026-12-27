@@ -19,7 +19,8 @@ def _npz_path(path: str | PathLike[str]) -> Path:
     checkpoint = Path(path)
     if checkpoint.suffix.lower() == ".pickle":
         raise ValueError(
-            "Convert legacy checkpoints with docs/rewrite/reference/convert_pickles.py"
+            "Pickle checkpoints are not supported: fit the normalizer again and save "
+            "it as .npz"
         )
     if checkpoint.suffix != ".npz":
         raise ValueError("Stain normaliser checkpoints require a .npz path")

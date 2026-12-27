@@ -91,6 +91,11 @@ def _normalize_stains(
         normalizer = create_normalizer(
             method, luminosity=config.stain_norm_luminosity, **options
         )
+        if dataset_csv is None:
+            raise RuntimeError(
+                "stain_norm needs a reference: set stain_normalizer, or a "
+                "dataset_level file in stain_norm_reference"
+            )
     if not isinstance(normalizer, StainNormalizerBase):
         raise TypeError("stain_normalizer must be a fitted normaliser or a .npz path")
 
@@ -146,8 +151,8 @@ def apply_image_filters(
     Raises:
       AssertionError: If `filters2apply` is None.
       TypeError: If `stain_normalizer` is not a stain normalizer or a path.
-      RuntimeError: If `stain_norm` is on and the normalizer is not fitted, for example
-        without `stain_normalizer` and without a `dataset_level` file.
+      RuntimeError: If `stain_norm` is on, and there is neither a `stain_normalizer`
+        nor a `dataset_level` file, or `stain_normalizer` is not fitted.
       FileNotFoundError: If a stain checkpoint or reference file does not exist.
       KeyError: If a stain reference file has no `slide` column (when a slide id is
         given) or another needed column is missing.
@@ -248,7 +253,8 @@ def apply_filters_to_image(
       ValueError: If `filters2apply` has missing or unknown keys, and in the other
         cases listed in `apply_image_filters`.
       TypeError: If `stain_normalizer` has a wrong type.
-      RuntimeError: If stain normalization is on and the normalizer is not fitted.
+      RuntimeError: If stain normalization is on without a reference, or with a
+        normalizer that is not fitted.
       KeyError: If a stain reference file has no `slide` column (when a slide id is
         given) or another needed column is missing.
       IndexError: If the `dataset_level` file has a header but no data row, or the

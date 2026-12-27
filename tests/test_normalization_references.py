@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -61,3 +62,59 @@ def test_csv_loaders_return_role_specific_keywords(
 
     with pytest.raises(ValueError, match="No stain reference for slide"):
         load_slide_reference(path, method, "missing")
+
+
+def _slide_csv(tmp_path: Path, ids: list[str], mean_1: str = "2") -> Path:
+    """One row per ID; ``mean_0`` is the row number."""
+    path = tmp_path / "slides.csv"
+    rows = [f"{slide},{row},{mean_1},3,4,5,6" for row, slide in enumerate(ids)]
+    header = "slide,mean_0,mean_1,mean_2,std_0,std_1,std_2"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("ids", "slide", "row"),
+    [
+        (["2", "001"], "001", 1),
+        (["1", "001"], "001", 1),
+        (["001", "1"], "1", 1),
+        (["001", "1"], 1, 1),
+        (["2", "", "1"], 1, 2),
+        (["x", "NA"], "NA", 1),
+    ],
+)
+def test_slide_id_is_matched_as_text(
+    ids: list[str], slide: object, row: int, tmp_path: Path
+) -> None:
+    reference = load_slide_reference(_slide_csv(tmp_path, ids), "reinhard", slide)
+    assert reference["slide_means"][0] == row
+
+
+@pytest.mark.parametrize("slide", [1, "1"])
+def test_slide_id_without_an_exact_match_is_compared_as_a_number(
+    slide: object, tmp_path: Path
+) -> None:
+    path = _slide_csv(tmp_path, ["2", "001"])
+    assert load_slide_reference(path, "reinhard", slide)["slide_means"][0] == 1
+
+
+@pytest.mark.parametrize("slide", ["9", "", "1"])
+def test_unknown_or_empty_slide_id_is_an_error(slide: str, tmp_path: Path) -> None:
+    path = _slide_csv(tmp_path, ["a", "", "001"])
+    with pytest.raises(ValueError, match="No stain reference for slide"):
+        load_slide_reference(path, "reinhard", slide)
+
+
+def test_slide_reference_without_slide_column_or_id(tmp_path: Path) -> None:
+    path = tmp_path / "one.csv"
+    path.write_text("mean_0,mean_1,mean_2,std_0,std_1,std_2\n1,2,3,4,5,6\n")
+    assert load_slide_reference(path, "reinhard")["slide_means"][0] == 1
+    with pytest.raises(KeyError, match="slide"):
+        load_slide_reference(path, "reinhard", "a")
+
+
+def test_empty_number_is_nan(tmp_path: Path) -> None:
+    path = _slide_csv(tmp_path, ["a"], mean_1="")
+    means = load_slide_reference(path, "reinhard", "a")["slide_means"]
+    np.testing.assert_array_equal(means, [0, np.nan, 3])

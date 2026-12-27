@@ -93,7 +93,7 @@ def test_filter_wrapper_loads_roi_and_accepts_pil_image(tmp_path):
     np.testing.assert_array_equal(result, expected)
 
 
-def test_stain_normalization_without_reference_requires_fit() -> None:
+def test_stain_normalization_without_reference_names_the_settings() -> None:
     config = _config(
         stain_norm=True,
         stain_norm_method="macenko",
@@ -101,6 +101,16 @@ def test_stain_normalization_without_reference_requires_fit() -> None:
         stain_norm_reference={"dataset_level": None, "slide_level": None},
     )
 
+    with pytest.raises(RuntimeError, match="stain_normalizer.*dataset_level"):
+        apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
+
+
+def test_stain_normalization_keeps_the_other_reference_errors() -> None:
+    config = _config(stain_norm=True, stain_norm_method="unknown-method")
+    with pytest.raises(ValueError, match="unknown-method"):
+        apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
+
+    config = _config(stain_norm=True, stain_normalizer=ReinhardNormalizer())
     with pytest.raises(RuntimeError, match=r"^call fit\(\) first$"):
         apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
 
@@ -125,7 +135,7 @@ def test_pipeline_rejects_pickle_before_loading_references(tmp_path, monkeypatch
         },
     )
 
-    with pytest.raises(ValueError, match=r"docs/rewrite/reference/convert_pickles\.py"):
+    with pytest.raises(ValueError, match="not supported.*fit.*npz"):
         apply_image_filters(_gray_and_pink_tile(), filters2apply=config)
 
 
