@@ -24,7 +24,15 @@ def _load(
 
     frame = pd.read_csv(csv)
     if slide is not None:
-        frame = frame.loc[frame["slide"].astype(str) == str(slide)]
+        wanted = str(slide)
+        # The callable keeps the KeyError for a file without a slide column.
+        ids = pd.read_csv(
+            csv, usecols=lambda c: c == "slide", dtype=str, keep_default_na=False
+        )
+        match = (ids["slide"] == wanted).to_numpy()
+        if not wanted or not match.any():
+            match = (frame["slide"].astype(str) == wanted).to_numpy()
+        frame = frame.loc[match]
         if frame.empty:
             raise ValueError(f"No stain reference for slide {slide!r} in {csv}")
     row = frame.iloc[0]
@@ -85,10 +93,10 @@ def load_slide_reference(
       csv: Path of the CSV file.
       method: `"macenko"`, `"reinhard"` or `"vahadane"`.
       slide: Value looked up in the `slide` column; the first matching row is
-        used. Both sides are compared as text, after the CSV is read: an ID such
-        as `001` in a column of numbers is read as 1 and does not match `"001"`.
-        If a column of numbers has an empty cell, 1 is read as `1.0` and does not
-        match `1`.
+        used. The text of the ID is compared with the text in the file, so `"001"`
+        finds `001` and not `1`. If there is no such row, it is compared with the
+        values as pandas reads them, converted to text. In a column of whole numbers,
+        `1` or `"1"` then finds `001`.
         If None, the first row is used and no `slide` column is needed.
     Returns:
       Dictionary of float arrays. For `"reinhard"`: `slide_means` and

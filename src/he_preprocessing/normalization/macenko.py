@@ -111,7 +111,7 @@ class MacenkoNormalizer(StainNormalizerBase):
             after `fit`.
           dataset_stain_matrix_reference: Precomputed 2×3 stain matrix in optical
             density, rows in the same order as `dataset_maxC_reference`. `fit` keeps
-            it and does not estimate a new one.
+            it and does not estimate a new one, also after saving and loading.
         Raises:
           Exception: When only one of the two reference arguments is given.
         """
@@ -129,11 +129,10 @@ class MacenkoNormalizer(StainNormalizerBase):
     def fit(self, reference: np.ndarray) -> Self:
         """Take the reference from an RGB image.
 
-        The stain matrix is estimated from `reference` only if the normalizer has
-        none yet. A matrix from the constructor or from an earlier `fit` is kept,
-        so a second `fit` on another image does not change the matrix. The stain
-        concentrations of all pixels of `reference` are computed and stored in
-        `target_concentrations` on every call.
+        The stain matrix is estimated from `reference` on every call, and replaces the
+        one from an earlier `fit`. Only a matrix given to the constructor is kept.
+        The stain concentrations of all pixels of `reference` are computed and stored
+        in `target_concentrations` on every call.
 
         Tissue is checked after the brightness adjustment, so with `luminosity` a
         dark image of one color can fail.
@@ -156,7 +155,7 @@ class MacenkoNormalizer(StainNormalizerBase):
         if not ut.has_enough_tissue(target):
             raise ValueError("Macenko fit requires at least 1% tissue in the reference")
         stain_matrix = self.stain_matrix_target
-        if stain_matrix is None:
+        if stain_matrix is None or self.dataset_maxC_reference is None:
             stain_matrix = _estimate_stain_matrix(target)
         self.target_concentrations = ut.get_concentrations(target, stain_matrix)
         self.stain_matrix_target = stain_matrix
@@ -220,17 +219,17 @@ class MacenkoNormalizer(StainNormalizerBase):
         percentiles match the reference, and are then colored with the reference
         stain matrix.
 
-        If less than 1% of the tile is tissue (checked after the brightness
-        adjustment), `tile` itself is returned, the same object and not adjusted. If
+        `tile` itself is returned, the same object and not adjusted, with a logged
+        warning, in two cases: less than 1% of the tile is tissue (checked after the
+        brightness adjustment), or the 99th percentile concentration of a stain is 0
+        in the tile, as in tiles of one color, so that it cannot be scaled. If
         a later step raises an error (for example a wrong matrix shape), a warning is
         logged and the input is returned, with adjusted brightness if `luminosity` is
         True.
 
         Values are not clipped to 0..255 before the cast to uint8. A reference matrix
         with negative values can give values above 255, which normally wrap around to
-        other colors. If a stain has a 99th percentile of 0 in the tile, the result is
-        invalid, normally a black tile; this can happen for tiles of one color and
-        raises no error.
+        other colors.
 
         Args:
           tile: RGB image, uint8, shape (height, width, 3). It is not changed.
@@ -264,6 +263,11 @@ class MacenkoNormalizer(StainNormalizerBase):
             maxC_source = np.percentile(source_concentrations, 99, axis=0).reshape(
                 (1, 2)
             )
+            if np.any(maxC_source == 0):
+                logger.warning(
+                    "Macenko transform skipped: 99th percentile of a stain is 0"
+                )
+                return tile
             if self.dataset_maxC_reference is not None:
                 maxC_target = self.dataset_maxC_reference
             else:

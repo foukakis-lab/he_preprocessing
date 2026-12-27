@@ -128,7 +128,7 @@ def test_stain_checkpoint_rejects_pickle_before_loading(tmp_path, monkeypatch):
         pytest.fail("The legacy checkpoint path was passed to np.load")
 
     monkeypatch.setattr(np, "load", unexpected_load)
-    with pytest.raises(ValueError, match=r"docs/rewrite/reference/convert_pickles\.py"):
+    with pytest.raises(ValueError, match="not supported.*fit.*npz"):
         load_normalizer(tmp_path / "normalizer.pickle")
 
 

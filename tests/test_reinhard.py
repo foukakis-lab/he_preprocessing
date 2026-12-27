@@ -182,3 +182,72 @@ def test_merge_back_uses_logical_values_for_identical_self_overlapping_channels(
     np.testing.assert_array_equal(merged, expected, strict=True)
     np.testing.assert_array_equal(base, _sliding_base())
     np.testing.assert_array_equal(blue_yellow, np.full((4, 4), -20, dtype=np.float32))
+
+
+def _reinhard() -> reinhard.ReinhardNormalizer:
+    return reinhard.ReinhardNormalizer(
+        luminosity=False,
+        dataset_means=[75.0, 20.0, -12.0],
+        dataset_stds=[12.0, 7.0, 5.0],
+    )
+
+
+def _one_color(color: tuple[int, int, int], size: int) -> np.ndarray:
+    return np.full((size, size, 3), color, dtype=np.uint8)
+
+
+def test_rounding_gives_a_one_color_tile_a_nonzero_deviation() -> None:
+    _, stds = reinhard.get_mean_std(_one_color((202, 81, 61), 224))
+    assert np.max(stds) > 0
+
+
+@pytest.mark.parametrize("luminosity", [False, True])
+@pytest.mark.parametrize(
+    "tile",
+    [
+        _one_color((255, 255, 255), 64),
+        _one_color((0, 0, 0), 64),
+        _one_color((202, 81, 61), 224),
+        _one_color((150, 90, 160), 7),
+    ],
+    ids=["white", "black", "red", "purple"],
+)
+@pytest.mark.filterwarnings("ignore:invalid value:RuntimeWarning")
+def test_transform_returns_a_tile_with_a_constant_channel_unchanged(
+    tile: np.ndarray, luminosity: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    normalizer = _reinhard()
+    normalizer.luminosity = luminosity
+    before = tile.copy()
+
+    assert normalizer.transform(tile) is tile
+    np.testing.assert_array_equal(tile, before)
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+    assert "constant" in caplog.records[0].message
+
+
+def test_transform_returns_a_gray_tile_unchanged_without_luminosity() -> None:
+    tile = np.repeat(np.arange(256, dtype=np.uint8).reshape(16, 16, 1), 3, axis=2)
+    assert _reinhard().transform(tile) is tile
+
+
+def test_transform_still_normalizes_a_nearly_constant_tile() -> None:
+    tile = _one_color((240, 238, 241), 8)
+    tile[0, 0] = (225, 215, 230)
+
+    transformed = _reinhard().transform(tile)
+
+    expected = _one_color((214, 177, 211), 8)  # from before the constant check
+    expected[0, 0] = (56, 0, 77)
+    np.testing.assert_array_equal(transformed, expected)
+
+
+def test_transform_uses_slide_statistics_for_a_white_tile() -> None:
+    tile = _one_color((255, 255, 255), 8)
+
+    transformed = _reinhard().transform(
+        tile, slide_means=[70.0, 8.0, 2.0], slide_stds=[10.0, 7.0, 5.0]
+    )
+
+    assert transformed is not tile
+    assert (transformed != tile).any()

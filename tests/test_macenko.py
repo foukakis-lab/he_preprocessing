@@ -1,9 +1,10 @@
 import logging
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from he_preprocessing.normalization import macenko, utils
+from he_preprocessing.normalization import load_normalizer, macenko, utils
 
 
 @pytest.mark.parametrize(
@@ -113,3 +114,106 @@ def test_macenko_still_estimates_and_normalizes_a_two_stain_tile() -> None:
     assert hematoxylin.shape == image.shape[:2]
     assert np.isfinite(hematoxylin).all()
     assert (hematoxylin < 1).any()
+
+
+_STAINS = np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11]])
+_OTHER_STAINS = np.array([[0.45, 0.80, 0.40], [0.20, 0.90, 0.35]])
+
+
+def _two_stain_image(stains: np.ndarray) -> np.ndarray:
+    ramp = np.linspace(0.1, 1.2, 24)
+    concentrations = np.stack(np.meshgrid(ramp, ramp), axis=-1)
+    return (255 * np.exp(-(concentrations @ stains))).astype(np.uint8)
+
+
+def _through_checkpoint(
+    normalizer: macenko.MacenkoNormalizer, path: Path
+) -> macenko.MacenkoNormalizer:
+    normalizer.save(path)
+    restored = load_normalizer(path)
+    assert isinstance(restored, macenko.MacenkoNormalizer)
+    return restored
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_macenko_second_fit_equals_a_fresh_fit(reload: bool, tmp_path: Path) -> None:
+    first, second = _two_stain_image(_STAINS), _two_stain_image(_OTHER_STAINS)
+    normalizer = macenko.MacenkoNormalizer().fit(first)
+    if reload:
+        normalizer = _through_checkpoint(normalizer, tmp_path / "fitted.npz")
+    fresh = macenko.MacenkoNormalizer().fit(second)
+
+    normalizer.fit(second)
+
+    np.testing.assert_array_equal(normalizer.get_he_vector(), fresh.get_he_vector())
+    np.testing.assert_array_equal(normalizer.transform(first), fresh.transform(first))
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_macenko_fit_keeps_a_given_stain_matrix(reload: bool, tmp_path: Path) -> None:
+    normalizer = macenko.MacenkoNormalizer(
+        dataset_maxC_reference=np.array([[1.2, 0.8]]),
+        dataset_stain_matrix_reference=_STAINS,
+    )
+    if reload:
+        normalizer = _through_checkpoint(normalizer, tmp_path / "given.npz")
+
+    normalizer.fit(_two_stain_image(_STAINS)).fit(_two_stain_image(_OTHER_STAINS))
+
+    np.testing.assert_array_equal(normalizer.get_he_vector(), _STAINS)
+
+
+def _assert_skipped(
+    normalizer: macenko.MacenkoNormalizer,
+    tile: np.ndarray,
+    caplog: pytest.LogCaptureFixture,
+    slide_matrix: np.ndarray | None = None,
+) -> None:
+    before = tile.copy()
+    caplog.clear()
+    assert normalizer.transform(tile, slide_matrix) is tile
+    np.testing.assert_array_equal(tile, before)
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+    assert "99th percentile" in caplog.records[0].message
+
+
+@pytest.mark.parametrize(
+    "color", [(150, 90, 160), (120, 120, 120), (200, 40, 90), (10, 20, 30)]
+)
+def test_macenko_returns_a_one_color_tile_unchanged(
+    color: tuple[int, int, int], caplog: pytest.LogCaptureFixture
+) -> None:
+    normalizer = macenko.MacenkoNormalizer(luminosity=False)
+    normalizer.fit(_two_stain_image(_STAINS))
+    _assert_skipped(normalizer, np.full((32, 32, 3), color, dtype=np.uint8), caplog)
+
+
+def test_macenko_zero_percentile_with_a_given_slide_matrix(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    normalizer = macenko.MacenkoNormalizer(
+        luminosity=False,
+        dataset_maxC_reference=np.array([[1.2, 0.8]]),
+        dataset_stain_matrix_reference=_STAINS,
+    )
+    tile = np.full((32, 32, 3), 255, dtype=np.uint8)
+    tile[:16] = 255 * np.exp(-_STAINS[0])  # only the first stain
+    _assert_skipped(normalizer, tile, caplog, _STAINS)
+
+    caplog.clear()
+    tile[16:] = 255 * np.exp(-_STAINS[1])  # now both stains
+    assert normalizer.transform(tile, _STAINS) is not tile
+    assert not caplog.records
+
+
+def test_macenko_zero_percentile_returns_the_tile_before_brightness_adjustment(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    normalizer = macenko.MacenkoNormalizer(
+        dataset_maxC_reference=np.array([[1.2, 0.8]]),
+        dataset_stain_matrix_reference=_STAINS,
+    )
+    tile = np.full((32, 32, 3), 230, dtype=np.uint8)
+    tile[:16] = 230 * np.exp(-_STAINS[0])
+    assert (utils.standardize_brightness(tile)[0] != tile).any()
+    _assert_skipped(normalizer, tile, caplog, _STAINS)
