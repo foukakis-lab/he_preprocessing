@@ -55,8 +55,8 @@ class StainNormalizerBase(ABC):
     def save(self, path: str | PathLike[str]) -> None:
         """Save this normalizer to an `.npz` checkpoint file.
 
-        The file can be read with `load_normalizer`. See `save_normalizer` for what
-        is stored.
+        The file holds the method, `luminosity` and the reference values. It can be
+        read with `load_normalizer`.
 
         Args:
           path: Target file. It must end in `.npz`. An existing file is replaced.

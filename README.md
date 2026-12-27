@@ -112,7 +112,7 @@ env -u HE_REAL_REFERENCE_DIR pytest -m slide -rs
 ## Guides
 
 - [Installation and image conventions](docs/installation.md)
-- [Module and function guide](docs/api.md)
+- [All functions and classes (wiki)](https://github.com/tsikup/he_preprocessing/wiki)
 - [Stain normalization](docs/normalization.md)
 - [Filtering and batch processing](docs/pipeline.md)
 - [Testing and reference comparisons](docs/testing.md)

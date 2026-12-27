@@ -7,7 +7,7 @@ normalization, quality checks, and tile pipelines for hematoxylin and eosin
 Start with [installation](installation.md), then follow the guide for the task
 you need:
 
-- [Explore the modules and functions](api.md)
+- [Look up a function or class in the wiki](https://github.com/tsikup/he_preprocessing/wiki)
 - [Normalize stain appearance](normalization.md)
 - [Configure filters and process batches](pipeline.md)
 - [Run tests and reference comparisons](testing.md)

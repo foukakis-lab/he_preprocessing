@@ -46,4 +46,5 @@ from he_preprocessing import color, imageops, io, tissue
 from he_preprocessing import masks, normalization, pipeline, qc
 ```
 
-See the [module guide](api.md) for what each area contains.
+See the [wiki](https://github.com/tsikup/he_preprocessing/wiki) for
+what each area contains.
